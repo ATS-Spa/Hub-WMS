@@ -726,6 +726,40 @@ tbody td{border-color:var(--border)}
 #print-area{background:#fff}
 @media print{html,body{background:#fff!important}}
 
+/* ══ PALMARINO / TELEFONO (come FLM: sotto i 760 px) ══ */
+@media (max-width:760px){
+  .topbar{padding:0 10px 0 56px;min-height:48px;gap:8px;flex-wrap:nowrap}
+  .topbar-logo{font-size:17px;letter-spacing:1px}
+  .topbar .lbl,.tema-sel{display:none}
+  .topbar-right{gap:5px;padding:4px 0;flex-wrap:nowrap}
+  .topbar .btn.sm{padding:6px 9px;font-size:14px}
+  .user-badge{padding:3px;gap:5px;border-radius:50%}
+  .user-badge .role-tag{display:none}
+  .topbar-right{margin-left:auto;flex-shrink:0}
+  .topbar-logo{overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .comm-pill{font-size:13px;padding:1px 7px}
+  .tabbar{padding:0 4px;scrollbar-width:none}
+  .tabbar::-webkit-scrollbar{display:none}
+  .tab-btn{padding:11px 10px;font-size:13.5px}
+  .inv-main{padding:10px 8px}
+  h2.text-2xl{font-size:20px}
+  .space-y-6>:not([hidden])~:not([hidden]){margin-top:14px}
+  .p-6{padding:14px!important}
+  /* tabelle: righe compatte, si scorre in orizzontale */
+  .overflow-x-auto td,.overflow-x-auto th{white-space:nowrap}
+  .overflow-x-auto td{padding-top:6px!important;padding-bottom:6px!important}
+  /* niente zoom automatico del telefono sui campi */
+  input:not([type=checkbox]):not([type=radio]),select,textarea{font-size:16px!important}
+  .modal-overlay{padding:6px;align-items:flex-start}
+  .login-card{padding:26px 18px}
+  .login-logo{font-size:24px}
+}
+@media (max-width:400px){ .topbar-logo{display:none} }
+@media (min-width:761px) and (max-width:1100px){
+  .topbar .user-badge .lbl{display:none}
+  .inv-main{padding:14px 12px}
+}
+
 /* scrollbar discreta come l'Hub */
 ::-webkit-scrollbar{width:10px;height:10px}
 ::-webkit-scrollbar-thumb{background:var(--border);border-radius:6px}
@@ -2910,7 +2944,9 @@ function App() {
     className: "topbar"
   }, /*#__PURE__*/React.createElement("div", {
     className: "topbar-logo"
-  }, "Inventario ", /*#__PURE__*/React.createElement("span", null, "ExtraSystem")), /*#__PURE__*/React.createElement("span", {
+  }, "Inventario ", /*#__PURE__*/React.createElement("span", {
+    className: "lbl"
+  }, "ExtraSystem")), /*#__PURE__*/React.createElement("span", {
     className: "comm-pill",
     title: user.commessaNome || user.commessa
   }, user.commessa), /*#__PURE__*/React.createElement("div", {
@@ -2920,7 +2956,7 @@ function App() {
   }, "\u27F3 sync\u2026"), queueSize > 0 && /*#__PURE__*/React.createElement("span", {
     className: "sync"
   }, "\u23F3 ", queueSize, " in coda"), /*#__PURE__*/React.createElement("select", {
-    className: "fc-sel",
+    className: "fc-sel tema-sel",
     value: theme,
     onChange: e => cambiaTema(e.target.value),
     title: "Tema"
@@ -2935,22 +2971,31 @@ function App() {
   })), /*#__PURE__*/React.createElement("button", {
     onClick: cambiaCommessa,
     className: "btn ghost sm",
-    title: "Torna alla scelta della commessa"
-  }, "\uD83D\uDD00 Cambia commessa"), /*#__PURE__*/React.createElement("button", {
+    title: "Cambia commessa"
+  }, "\uD83D\uDD00", /*#__PURE__*/React.createElement("span", {
+    className: "lbl"
+  }, " Cambia commessa")), /*#__PURE__*/React.createElement("button", {
     onClick: handleForceRefresh,
     className: "btn ghost sm",
-    title: "Ricarica i dati dal database"
-  }, "\u21BB Aggiorna"), /*#__PURE__*/React.createElement("div", {
-    className: "user-badge"
+    title: "Aggiorna: ricarica i dati dal database"
+  }, "\u21BB", /*#__PURE__*/React.createElement("span", {
+    className: "lbl"
+  }, " Aggiorna")), /*#__PURE__*/React.createElement("div", {
+    className: "user-badge",
+    title: (user.nome || user.username) + ' · ' + user.email
   }, /*#__PURE__*/React.createElement("span", {
     className: "user-av"
-  }, (user.nome || user.email).charAt(0).toUpperCase()), /*#__PURE__*/React.createElement("span", null, user.nome || user.username), /*#__PURE__*/React.createElement("span", {
+  }, (user.nome || user.email).charAt(0).toUpperCase()), /*#__PURE__*/React.createElement("span", {
+    className: "lbl"
+  }, user.nome || user.username), /*#__PURE__*/React.createElement("span", {
     className: 'role-tag' + (user.isAdmin ? ' adm' : '')
   }, user.ruolo)), /*#__PURE__*/React.createElement("button", {
     onClick: handleLogout,
     className: "btn ghost sm red-ghost",
     title: "Esci"
-  }, "\u23FB Esci"))), /*#__PURE__*/React.createElement("nav", {
+  }, "\u23FB", /*#__PURE__*/React.createElement("span", {
+    className: "lbl"
+  }, " Esci")))), /*#__PURE__*/React.createElement("nav", {
     className: "tabbar"
   }, nav('dashboard', null, 'Dashboard', false), nav('scanner', null, 'Scanner', true), nav('lista', null, 'Lista', true), nav('storico', null, 'Storico', true), nav('database', null, 'Database', false), nav('log', null, 'Log', false), user.isAdmin && nav('import', null, 'Import Giacenza', false), user.isAdmin && nav('admin', null, 'Admin', false)), /*#__PURE__*/React.createElement("main", {
     className: "inv-main"
@@ -9239,11 +9284,7 @@ function AdminView(_ref13) {
       onClick: () => setSez(k),
       className: `px-4 py-2 rounded font-medium ${sez === k ? 'bg-blue-600 text-white' : 'bg-white border text-gray-700 hover:bg-gray-50'}`
     }, l);
-  }), /*#__PURE__*/React.createElement("a", {
-    href: 'https://drive.google.com/drive/folders/' + Auth.folderId(),
-    target: "_blank",
-    className: "px-3 py-2 text-blue-600 underline text-sm"
-  }, "\uD83D\uDCC1 Cartella Drive"))), sez === 'utenti' && /*#__PURE__*/React.createElement(AdminUtenti, {
+  }))), sez === 'utenti' && /*#__PURE__*/React.createElement(AdminUtenti, {
     user: user,
     conf: conf,
     reload: load
