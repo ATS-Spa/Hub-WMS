@@ -764,7 +764,7 @@ const CFG = {
   // database commessa = DB_INVENTARIO_<CODICE>
   COMMESSE_INIZIALI: ['INWIT', 'NTD', 'FLM'],
   // Super admin: sempre admin anche se non presenti nel foglio UTENTI
-  SUPER_ADMINS: ['daniele.izzo.ats@gmail.com'],
+  SUPER_ADMINS: ['atssegnalazioni@gmail.com'],
   SCOPES: 'https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/userinfo.profile'
 };
 
@@ -885,6 +885,15 @@ const Drive = {
     const q = "'" + folder + "' in parents and name='" + String(name).replace(/'/g, "\\'") + "' and mimeType='" + (mime || 'application/vnd.google-apps.spreadsheet') + "' and trashed=false";
     const js = await gcall(DRIVE_API + '?supportsAllDrives=true&includeItemsFromAllDrives=true&fields=files(id,name)&q=' + encodeURIComponent(q));
     return (js.files || [])[0] || null;
+  },
+  // stesso nome ma ovunque (file condiviso direttamente con l'utente, senza la cartella)
+  async findAnywhere(name, mime) {
+    const q = "name='" + String(name).replace(/'/g, "\\'") + "' and mimeType='" + (mime || 'application/vnd.google-apps.spreadsheet') + "' and trashed=false";
+    const js = await gcall(DRIVE_API + '?supportsAllDrives=true&includeItemsFromAllDrives=true&corpora=allDrives&fields=files(id,name)&q=' + encodeURIComponent(q));
+    return (js.files || [])[0] || null;
+  },
+  async info(id) {
+    return gcall(DRIVE_API + '/' + id + '?supportsAllDrives=true&fields=id,name,owners(emailAddress),capabilities(canAddChildren)');
   },
   async create(name, mime, parent) {
     const body = {
@@ -1378,8 +1387,27 @@ const Auth = {
       }));
     }
   },
+  folderOwner: false,
+  folderCanAdd: false,
+  folderVisible: null,
   isSuper() {
-    return CFG.SUPER_ADMINS.map(x => x.toLowerCase()).includes(Auth.email);
+    return CFG.SUPER_ADMINS.map(x => x.toLowerCase()).includes(Auth.email) || Auth.folderOwner;
+  },
+  // chi può fare il primo avvio: super admin oppure chi può creare file nella cartella radice
+  canSetup() {
+    return Auth.isSuper() || Auth.folderCanAdd;
+  },
+  async leggiCartella(folder) {
+    try {
+      const f = await Drive.info(folder);
+      Auth.folderVisible = true;
+      Auth.folderOwner = (f.owners || []).some(o => String(o.emailAddress || '').toLowerCase() === Auth.email);
+      Auth.folderCanAdd = !!(f.capabilities && f.capabilities.canAddChildren);
+    } catch (e) {
+      Auth.folderVisible = false;
+      Auth.folderOwner = false;
+      Auth.folderCanAdd = false;
+    }
   },
   folderId() {
     return CFG.FOLDER_ID || lsG('folder_id') || '';
@@ -1399,12 +1427,16 @@ const Auth = {
         });
         return;
       }
-      const f = await Drive.find(folder, CFG.CONFIG_NAME);
+      await Auth.leggiCartella(folder);
+      let f = Auth.folderVisible === false ? null : await Drive.find(folder, CFG.CONFIG_NAME);
+      if (!f) f = await Drive.findAnywhere(CFG.CONFIG_NAME); // operatori: configurazione condivisa senza la cartella
       if (!f) {
         Auth.emit({
           state: 'setup',
-          isSuper: Auth.isSuper(),
-          msg: 'File "' + CFG.CONFIG_NAME + '" non trovato nella cartella ' + folder + '.'
+          isSuper: Auth.canSetup(),
+          email: Auth.email,
+          folderVisible: Auth.folderVisible,
+          msg: Auth.folderVisible === false ? 'L\'account ' + Auth.email + ' non vede né la cartella del modulo (' + folder + ') né la configurazione: o non è ancora abilitato, o sei entrato con l\'account sbagliato.' : 'File "' + CFG.CONFIG_NAME + '" non ancora presente nella cartella del modulo.'
         });
         return;
       }
@@ -1510,7 +1542,7 @@ const Auth = {
 const Commesse = {
   // primo avvio: cartella + configurazione + commesse iniziali + database INWIT
   async setupIniziale(password) {
-    if (!Auth.isSuper()) throw new Error('Solo il super admin può inizializzare il modulo');
+    if (!Auth.canSetup()) throw new Error('Solo il super admin o chi può creare file nella cartella del modulo può inizializzarlo');
     let folder = Auth.folderId();
     if (!folder) folder = await Drive.create(CFG.APP_NAME, 'application/vnd.google-apps.folder');
     lsS('folder_id', folder);
@@ -3055,9 +3087,19 @@ function AuthScreen(_ref5) {
   }
   if (auth.state === 'setup') {
     if (!auth.isSuper) {
-      return box(/*#__PURE__*/React.createElement("p", {
+      return box(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
         className: "text-sm text-gray-600 text-center"
-      }, "Il modulo non \xE8 ancora configurato. Contatta l'amministratore.", auth.msg ? ' (' + auth.msg + ')' : ''));
+      }, auth.folderVisible === false ? 'Non riesco ad aprire la cartella del modulo.' : 'Il modulo non è ancora configurato: il primo avvio lo fa il super admin.'), auth.msg && /*#__PURE__*/React.createElement("p", {
+        className: "text-xs text-gray-500 text-center"
+      }, auth.msg), /*#__PURE__*/React.createElement("p", {
+        className: "text-sm text-center"
+      }, "Sei entrato come ", /*#__PURE__*/React.createElement("strong", null, auth.email || Auth.email)), /*#__PURE__*/React.createElement("button", {
+        onClick: () => {
+          lsS('sess', null);
+          Auth.signIn();
+        },
+        className: "w-full bg-blue-600 text-white py-2 rounded-lg hover:bg-blue-700"
+      }, "\uD83D\uDD04 Cambia account")));
     }
     const avvia = async () => {
       if (pw1.length < 6) {
@@ -3080,6 +3122,8 @@ function AuthScreen(_ref5) {
       }
     };
     return box(/*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement("p", {
+      className: "text-xs text-gray-500 text-center"
+    }, "Account: ", /*#__PURE__*/React.createElement("strong", null, Auth.email)), /*#__PURE__*/React.createElement("p", {
       className: "text-sm text-gray-700"
     }, /*#__PURE__*/React.createElement("strong", null, "Primo avvio."), " Nella cartella Drive del modulo creo il file ", /*#__PURE__*/React.createElement("code", null, CFG.CONFIG_NAME), " (utenti, commesse, parametri), registro le commesse ", CFG.COMMESSE_INIZIALI.join(', '), " e creo il database di ", CFG.COMMESSE_INIZIALI[0], "."), auth.msg && /*#__PURE__*/React.createElement("p", {
       className: "text-xs text-gray-500"
