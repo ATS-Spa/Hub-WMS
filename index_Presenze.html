@@ -2009,7 +2009,7 @@ body.theme-rovere .mob-day-val.we{background:rgba(30,20,10,.1);}
         </div>
         <div class="file-section-body">
           <p style="font-size:12px;color:var(--muted);margin-bottom:16px;line-height:1.7">
-            Scansiona tutti i responsabile/plant presenti su Drive per l'anno selezionato. Per ciascuno, usa il file del mese di riferimento (o il primo disponibile) come template e crea i mesi mancanti azzerando sigle e orari.
+            Scansiona tutti i responsabile/plant che hanno file su Drive nell'anno selezionato o in quello precedente. Per ciascuno usa come template il mese di riferimento dell'anno selezionato, altrimenti lo stesso mese dell'anno precedente (es. Dicembre 2026 per creare il 2027), e crea i mesi mancanti con gli stessi dipendenti, azzerando sigle e orari.
           </p>
           <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:12px">
             <div class="fg"><div class="fl">Anno target</div>
@@ -7535,26 +7535,34 @@ function openGeneraAnno(){
   document.getElementById('genCancelBtn').textContent='Annulla';
   mOpen('moGeneraAnno');
   var parsed=allFiles.map(function(f){var p=parseFileName(f.name);return p?{p:p,f:f}:null;}).filter(Boolean);
+  // Responsabili/plant con file nell'anno target o nell'anno precedente
+  // (prima si guardava solo l'anno target: per un anno nuovo restava fuori chi non aveva ancora nessun file)
   var perKey={};
   parsed.forEach(function(item){
-    if(item.p.year!==anno)return;
+    if(item.p.year!==anno&&item.p.year!==anno-1)return;
     var key=item.p.resp+'|||'+item.p.plant;
     if(!perKey[key])perKey[key]={resp:item.p.resp,plant:item.p.plant,files:[]};
-    perKey[key].files.push({month:item.p.month,file:item.f});
+    perKey[key].files.push({year:item.p.year,month:item.p.month,file:item.f});
   });
   if(!Object.keys(perKey).length){
-    document.getElementById('genSub').textContent='Nessun file trovato per il '+anno+'. Impossibile procedere.';
+    document.getElementById('genSub').textContent='Nessun file trovato per il '+anno+' o il '+(anno-1)+'. Impossibile procedere.';
     return;
   }
   Object.keys(perKey).forEach(function(key){
     var entry=perKey[key];
-    var mesiPresenti=entry.files.map(function(x){return x.month;});
+    var mesiPresenti=entry.files.filter(function(x){return x.year===anno;}).map(function(x){return x.month;});
     var mesiDaCreare=[];
     for(var m=da;m<=a;m++){if(mesiPresenti.indexOf(m)===-1)mesiDaCreare.push(m);}
     if(!mesiDaCreare.length)return;
-    var sorted=entry.files.slice().sort(function(a,b){return a.month-b.month;});
-    var templateEntry=sorted.find(function(x){return x.month===meseRif;})||sorted[0];
-    _genPlan.push({resp:entry.resp,plant:entry.plant,templateFileId:templateEntry.file.id,templateFileName:templateEntry.file.name,templateMonth:templateEntry.month,mesiDaCreare:mesiDaCreare,anno:anno});
+    // Template: mese di riferimento dell'anno target, poi dell'anno precedente,
+    // poi il file più recente prima del primo mese da creare, infine il più recente in assoluto
+    var byNew=entry.files.slice().sort(function(x,y){return (y.year*12+y.month)-(x.year*12+x.month);});
+    var primo=anno*12+mesiDaCreare[0];
+    var templateEntry=byNew.find(function(x){return x.year===anno&&x.month===meseRif;})
+      ||byNew.find(function(x){return x.year===anno-1&&x.month===meseRif;})
+      ||byNew.find(function(x){return x.year*12+x.month<primo;})
+      ||byNew[0];
+    _genPlan.push({resp:entry.resp,plant:entry.plant,templateFileId:templateEntry.file.id,templateFileName:templateEntry.file.name,templateMonth:templateEntry.month,templateYear:templateEntry.year,mesiDaCreare:mesiDaCreare,anno:anno});
   });
   if(!_genPlan.length){
     document.getElementById('genSub').textContent='\u2705 Tutti i mesi sono già presenti per tutti i responsabili del '+anno+'.';
@@ -7598,14 +7606,15 @@ async function generaAnnoStart(){
   for(var pi=0;pi<_genPlan.length;pi++){
     if(_genAbort)break;
     var item=_genPlan[pi];
-    genLog('── '+item.resp+' / '+item.plant+' (template: '+MESI[item.templateMonth-1]+')');
+    var tY=item.templateYear||item.anno;
+    genLog('── '+item.resp+' / '+item.plant+' (template: '+MESI[item.templateMonth-1]+' '+tY+')');
     var emps=[];
     try{
       var sname=MESI[item.templateMonth-1]+'_ATS';
       var vals=await sheetsRead(item.templateFileId,sname+'!A1:AQ1000');
-      var pd=await parseSheetValues(vals,item.anno,item.templateMonth,item.templateFileId,sname,'ats');
+      var pd=await parseSheetValues(vals,tY,item.templateMonth,item.templateFileId,sname,'ats');
       emps=pd.employees.map(function(e){return{sap:e.id||e.sap||'',nome:e.nome,plant:e.plant||item.plant};});
-      genLog('  ✓ Template ATS letto: '+emps.length+' dipendenti','var(--green)');
+      genLog('  '+(emps.length?'✓':'⚠')+' Template ATS letto: '+emps.length+' dipendenti',emps.length?'var(--green)':'var(--amber)');
     }catch(e){
       genLog('  ✗ Errore lettura template ATS: '+e.message,'var(--red)');
       done+=item.mesiDaCreare.length;setBar(done,totFile);continue;
@@ -7614,9 +7623,9 @@ async function generaAnnoStart(){
     try{
       var snameCoop=MESI[item.templateMonth-1]+'_Coop';
       var valsCoop=await sheetsRead(item.templateFileId,snameCoop+'!A1:AQ1000');
-      var pdCoop=await parseSheetValues(valsCoop,item.anno,item.templateMonth,item.templateFileId,snameCoop,'coop');
+      var pdCoop=await parseSheetValues(valsCoop,tY,item.templateMonth,item.templateFileId,snameCoop,'coop');
       coopEmps=pdCoop.employees.map(function(e){return{sap:e.id||e.sap||'',nome:e.nome,plant:e.plant||item.plant};});
-      genLog('  ✓ Template Coop letto: '+coopEmps.length+' dipendenti','var(--green)');
+      genLog('  '+(coopEmps.length?'✓':'⚠')+' Template Coop letto: '+coopEmps.length+' dipendenti',coopEmps.length?'var(--green)':'var(--amber)');
     }catch(e){
       genLog('  ⚠ Nessun dato Coop nel template ('+e.message+')','var(--amber)');
     }
