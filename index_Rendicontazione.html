@@ -1,0 +1,1477 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>WMS · Rendicontazione</title>
+<link rel="icon" href="https://ats-spa.github.io/Hub-WMS/ATS-Logo.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@300;400;500;600&family=IBM+Plex+Mono:wght@400;500&family=Barlow+Condensed:wght@500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+<style>
+:root{
+  --bg:#0b0f18;--surface:#131929;--card:#1a2236;--border:#243048;
+  --blue:#3b82f6;--blue-dim:#1e3a5f;--teal:#14b8a6;--green:#10b981;--amber:#f59e0b;--red:#ef4444;
+  --purple:#a855f7;--cyan:#06b6d4;--acc:#d946ef;--acc-dim:rgba(217,70,239,.12);
+  --text:#e2e8f0;--muted:#64748b;--subtle:#94a3b8;
+  --s1:#338ced;--s2:#e76624;--s3:#00a888;
+  --ff:'IBM Plex Sans',sans-serif;--ffm:'IBM Plex Mono',monospace;--ffc:'Barlow Condensed',sans-serif;
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font-family:var(--ff);font-size:14px;overflow:hidden}
+button{font-family:inherit}
+
+/* ── LOGIN / GATE ── */
+#loginScreen,#gate{min-height:100vh;display:none;align-items:center;justify-content:center;padding:24px;
+  background:radial-gradient(ellipse at 25% 35%,rgba(217,70,239,.07),transparent 55%),radial-gradient(ellipse at 80% 75%,rgba(59,130,246,.06),transparent 55%),var(--bg)}
+.lcard{background:var(--surface);border:1px solid var(--border);border-radius:20px;padding:44px 48px;text-align:center;max-width:560px;width:100%;box-shadow:0 40px 100px rgba(0,0,0,.6)}
+.llogo{font-family:var(--ffc);font-size:36px;font-weight:800;letter-spacing:2px;margin-bottom:4px}
+.c1{color:var(--blue)}.c2{color:var(--teal)}.c3{color:var(--acc);font-weight:700}
+.lchip{display:inline-block;font-size:10px;color:var(--muted);letter-spacing:2px;text-transform:uppercase;padding:4px 14px;background:var(--card);border-radius:20px;margin-bottom:26px}
+.ldesc{font-size:13px;color:var(--subtle);line-height:1.8;margin-bottom:22px}
+.lnote{font-size:11px;color:var(--muted);margin-top:16px;line-height:1.6}
+.lerr{font-size:12px;color:var(--red);margin-top:14px;line-height:1.6;white-space:pre-wrap}
+.cgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:6px 0 18px;text-align:left}
+.ccard{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:14px 16px;cursor:pointer;transition:all .18s}
+.ccard:hover{border-color:var(--acc);transform:translateY(-2px)}
+.ccard .cc{font-family:var(--ffc);font-size:20px;font-weight:800;color:var(--acc);letter-spacing:.5px}
+.ccard .cn{font-size:11px;color:var(--muted);margin-top:2px}
+.ccard.off{opacity:.45}
+.newc{border-top:1px solid var(--border);padding-top:16px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+
+/* ── SHELL ── */
+#appShell{display:none;flex-direction:column;height:100vh}
+.topbar{background:var(--surface);border-bottom:1px solid var(--border);min-height:52px;padding:6px 24px 6px 70px;display:flex;align-items:center;gap:12px;flex-shrink:0;flex-wrap:wrap}
+.tlogo{font-family:var(--ffc);font-size:22px;font-weight:800;letter-spacing:1.5px;white-space:nowrap}
+.tdiv{width:1px;height:24px;background:var(--border)}
+.cchip{font-family:var(--ffc);font-size:14px;font-weight:800;letter-spacing:.6px;color:var(--acc);background:var(--acc-dim);border:1px solid rgba(217,70,239,.35);border-radius:20px;padding:3px 12px;cursor:pointer}
+.cchip:hover{background:rgba(217,70,239,.2)}
+.mese-wrap{display:flex;align-items:center;gap:6px}
+.mese-wrap label{font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted)}
+.tright{margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ubadge{display:flex;align-items:center;gap:7px;background:var(--card);border:1px solid var(--border);border-radius:20px;padding:4px 12px 4px 5px;font-size:12px;color:var(--subtle)}
+.uav{width:24px;height:24px;border-radius:50%;object-fit:cover}
+.uav-fb{width:24px;height:24px;border-radius:50%;background:var(--blue-dim);display:flex;align-items:center;justify-content:center;font-family:var(--ffc);font-size:11px;font-weight:700;color:var(--blue)}
+.pbadge{font-family:var(--ffc);font-size:10px;font-weight:700;letter-spacing:1px;padding:3px 10px;border-radius:20px;background:var(--card);border:1px solid var(--border);color:var(--muted)}
+.pbadge.is-admin{background:rgba(245,158,11,.08);border-color:var(--amber);color:var(--amber)}
+.pbadge.is-super{background:rgba(239,68,68,.1);border-color:var(--red);color:var(--red)}
+.btn-top{background:none;border:1px solid var(--border);border-radius:6px;padding:5px 12px;font-size:11px;color:var(--subtle);cursor:pointer;font-family:var(--ffc);font-weight:700;letter-spacing:.5px;transition:all .2s;white-space:nowrap}
+.btn-top:hover:not(:disabled){color:var(--text);border-color:var(--subtle)}
+.btn-top:disabled{opacity:.35;cursor:not-allowed}
+.snav{background:var(--card);border-bottom:1px solid var(--border);padding:0 24px;display:flex;flex-shrink:0;overflow-x:auto}
+.snb{background:none;border:none;border-bottom:3px solid transparent;padding:11px 18px;font-family:var(--ffc);font-size:14px;font-weight:700;letter-spacing:.5px;color:var(--muted);cursor:pointer;margin-bottom:-1px;display:flex;align-items:center;gap:7px;white-space:nowrap}
+.snb:hover{color:var(--text)}
+.snb.on{color:var(--acc);border-bottom-color:var(--acc)}
+.sndot{width:7px;height:7px;border-radius:50%;background:var(--muted)}
+.snb.on .sndot{background:var(--acc)}
+.sec{display:none;flex:1;overflow:auto;min-height:0;padding:16px 24px 40px}
+.sec.on{display:block}
+#authBanner{display:none;background:rgba(239,68,68,.12);border-bottom:1px solid var(--red);color:#fecaca;font-size:12px;padding:8px 24px 8px 70px;flex-shrink:0}
+#authBanner button{margin-left:10px}
+
+/* ── CONTROLLI ── */
+.fc{background:var(--card);border:1px solid var(--border);border-radius:7px;padding:7px 11px;color:var(--text);font-family:var(--ff);font-size:13px;outline:none;transition:border-color .2s}
+.fc:focus{border-color:var(--acc)}
+select.fc option{background:var(--card)}
+.fc.num{font-family:var(--ffm);text-align:right;width:90px}
+.fc.sm{padding:5px 8px;font-size:12px}
+.ba{border:none;border-radius:7px;padding:8px 15px;font-family:var(--ffc);font-size:13px;font-weight:700;letter-spacing:.5px;cursor:pointer;transition:all .2s;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.ba:disabled{opacity:.35;cursor:not-allowed}
+.bacc{background:var(--acc);color:#1a0420}.bacc:hover:not(:disabled){background:#c026d3}
+.bteal{background:var(--teal);color:#021a17}.bteal:hover:not(:disabled){background:#0d9488}
+.bred{background:var(--red);color:#fff}
+.bghost{background:none;border:1px solid var(--border);color:var(--subtle)}
+.bghost:hover:not(:disabled){border-color:var(--acc);color:var(--acc)}
+.bghost.re:hover:not(:disabled){border-color:var(--red);color:var(--red)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.muted{color:var(--muted)}.mono{font-family:var(--ffm)}
+.right{text-align:right}
+
+/* ── CARD / SEZIONI ── */
+.head{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:14px}
+.h1{font-family:var(--ffc);font-size:26px;font-weight:800;letter-spacing:.5px}
+.hsub{font-size:12px;color:var(--muted);line-height:1.6}
+.st{font-family:var(--ffc);font-size:11px;font-weight:700;letter-spacing:1px;padding:3px 10px;border-radius:20px;border:1px solid var(--border);text-transform:uppercase}
+.st.bozza{color:var(--amber);border-color:rgba(245,158,11,.5);background:rgba(245,158,11,.08)}
+.st.chiuso{color:var(--green);border-color:rgba(16,185,129,.5);background:rgba(16,185,129,.08)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-bottom:16px}
+.kpi{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:11px 14px}
+.kpi .kl{font-size:9px;font-weight:700;letter-spacing:1.4px;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+.kpi .kv{font-family:var(--ffm);font-size:22px;font-weight:500}
+.kpi .ks{font-size:10px;color:var(--muted);margin-top:2px;line-height:1.4}
+.kpi.hero{border-color:rgba(217,70,239,.45);background:linear-gradient(135deg,rgba(217,70,239,.09),var(--surface) 60%)}
+.kpi.hero .kv{color:var(--acc)}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden;display:flex;flex-direction:column;min-width:0}
+.panel.full{grid-column:1/-1}
+.ph{display:flex;align-items:center;gap:10px;padding:11px 16px;background:var(--card);border-bottom:1px solid var(--border);flex-wrap:wrap}
+.pt{font-family:var(--ffc);font-size:15px;font-weight:800;letter-spacing:.4px}
+.pt .n{color:var(--acc);margin-right:6px}
+.pd{font-size:11px;color:var(--muted)}
+.pb{padding:14px 16px}
+.tbl{width:100%;border-collapse:collapse;font-size:12px}
+.tbl th{background:var(--card);padding:7px 10px;text-align:left;font-family:var(--ffc);font-size:10px;font-weight:700;letter-spacing:.6px;color:var(--muted);text-transform:uppercase;border-bottom:1px solid var(--border);position:sticky;top:0;z-index:1}
+.tbl td{padding:6px 10px;border-bottom:1px solid rgba(36,48,72,.45);vertical-align:middle}
+.tbl td.n,.tbl th.n{text-align:right;font-family:var(--ffm)}
+.tbl tr:hover td{background:rgba(255,255,255,.02)}
+.tbl tr.tot td{font-weight:700;background:var(--card);border-top:1px solid var(--border)}
+.tbl tr.sub td{font-weight:700;color:var(--subtle);background:rgba(26,34,54,.6)}
+.tbl tr.grand td{font-weight:800;font-size:13px;color:var(--acc);background:var(--acc-dim)}
+.tscroll{max-height:420px;overflow:auto}
+.split{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;align-items:start}
+.legend{display:flex;flex-direction:column;gap:8px;font-size:12px}
+.lgi{display:flex;align-items:center;gap:8px}
+.lgs{width:11px;height:11px;border-radius:3px;flex-shrink:0}
+.lgv{margin-left:auto;font-family:var(--ffm);color:var(--subtle)}
+.blist{display:flex;flex-direction:column;gap:3px;max-height:440px;overflow:auto;padding-right:4px}
+.bl{display:grid;grid-template-columns:150px minmax(0,1fr) 46px 62px;gap:8px;align-items:center;font-size:11px;padding:2px 0}
+.bl .bk{font-family:var(--ffm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--subtle)}
+.bl .bt{height:12px;background:rgba(36,48,72,.4);border-radius:0 4px 4px 0;overflow:hidden}
+.bl .bf{height:100%;background:var(--s1);border-radius:0 4px 4px 0}
+.bl .bv{font-family:var(--ffm);text-align:right}
+.bl .bc{font-family:var(--ffm);text-align:right;color:var(--muted)}
+.bl.hd{font-family:var(--ffc);font-size:10px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--muted);position:sticky;top:0;background:var(--surface)}
+svg.chart{width:100%;height:auto;display:block}
+svg.chart text{font-family:var(--ffm);font-size:10px;fill:var(--subtle)}
+svg.chart .ax{stroke:var(--border)}
+svg.chart .gr{stroke:rgba(36,48,72,.55)}
+.hit:hover{opacity:.82}
+#tip{position:fixed;pointer-events:none;z-index:10000;background:#0b1220;border:1px solid var(--border);border-radius:8px;padding:7px 10px;font-size:11px;line-height:1.5;color:var(--text);box-shadow:0 10px 30px rgba(0,0,0,.5);display:none;max-width:280px;white-space:pre-line}
+.state{padding:56px 24px;text-align:center;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:12px}
+.state-ico{font-size:44px;opacity:.45}.state-title{font-weight:600;color:var(--subtle);font-size:15px}
+.spinner{width:28px;height:28px;border:3px solid var(--border);border-top-color:var(--acc);border-radius:50%;animation:spin .7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.note{font-size:12px;line-height:1.6;color:var(--subtle);background:var(--card);border:1px solid var(--border);border-left:3px solid var(--acc);border-radius:8px;padding:10px 14px;margin-bottom:14px}
+.note.warn{border-left-color:var(--amber)}
+.note.err{border-left-color:var(--red)}
+.details summary{cursor:pointer;color:var(--subtle);font-size:12px}
+.details[open] summary{margin-bottom:6px}
+
+/* ── IMPORT ── */
+.steps{display:flex;flex-direction:column;gap:14px;max-width:1100px}
+.drop{border:2px dashed var(--border);border-radius:12px;padding:28px;text-align:center;color:var(--muted);cursor:pointer;transition:all .2s}
+.drop:hover,.drop.over{border-color:var(--acc);color:var(--text);background:var(--acc-dim)}
+.slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.slot{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:12px 14px;font-size:12px;line-height:1.6}
+.slot .sn{font-family:var(--ffc);font-size:15px;font-weight:800}
+.slot.ok{border-color:rgba(16,185,129,.5)}.slot.ok .sn{color:var(--green)}
+.slot.ko{border-color:rgba(239,68,68,.5)}.slot.ko .sn{color:var(--red)}
+.an{border:1px solid var(--border);border-radius:9px;padding:10px 12px;margin-bottom:8px;background:var(--card);font-size:12px;line-height:1.55}
+.an.fix{border-left:3px solid var(--amber)}
+.an.info{border-left:3px solid var(--blue)}
+.an label{display:flex;gap:9px;align-items:flex-start;cursor:pointer}
+.an input{accent-color:var(--acc);margin-top:3px}
+.an .at{font-weight:600}
+.an .ar{font-family:var(--ffm);font-size:10px;color:var(--muted);margin-top:3px;word-break:break-all}
+.tag{display:inline-block;font-family:var(--ffc);font-size:10px;font-weight:700;letter-spacing:.6px;padding:1px 7px;border-radius:10px;margin-right:6px;text-transform:uppercase}
+.tag.fix{background:rgba(245,158,11,.15);color:var(--amber)}
+.tag.info{background:rgba(59,130,246,.15);color:var(--blue)}
+
+/* ── MODAL / TOAST ── */
+.mo{position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:9000;display:flex;align-items:center;justify-content:center;padding:16px}
+.mo.hide{display:none}
+.mc{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:22px;display:flex;flex-direction:column;gap:14px;box-shadow:0 32px 80px rgba(0,0,0,.5);max-height:90vh;overflow-y:auto;width:min(520px,94vw)}
+.mt{font-family:var(--ffc);font-size:19px;font-weight:700}
+.ms{font-size:13px;color:var(--subtle);line-height:1.6;white-space:pre-line}
+.mbtns{display:flex;gap:10px;justify-content:flex-end}
+#toast{position:fixed;bottom:24px;right:24px;z-index:9999;background:var(--green);color:#021a10;font-family:var(--ffm);font-size:12px;font-weight:700;padding:9px 18px;border-radius:7px;opacity:0;transform:translateY(8px);transition:all .18s;pointer-events:none;max-width:420px}
+#toast.show{opacity:1;transform:translateY(0)}
+#toast.err{background:var(--red);color:#fff}
+#toast.warn{background:var(--amber);color:#000}
+
+/* ── STAMPA ── */
+#printHead{display:none}
+@media print{
+  @page{size:A4 portrait;margin:12mm}
+  html,body{overflow:visible!important;height:auto!important;background:#fff!important;color:#111!important}
+  :root{--surface:#fff;--card:#f3f4f6;--border:#d1d5db;--text:#111;--muted:#555;--subtle:#333;--bg:#fff;--acc:#a21caf;--acc-dim:#fae8ff}
+  #appShell{display:block!important;height:auto}
+  .topbar,.snav,#authBanner,.noprint,#tip,#toast{display:none!important}
+  .sec{display:none!important;overflow:visible;padding:0}
+  #secRend.on{display:block!important}
+  #printHead{display:block;font-family:var(--ffc);font-size:20px;font-weight:800;margin-bottom:8px}
+  .panel{break-inside:avoid;page-break-inside:avoid;margin-bottom:10px}
+  .grid2{display:block}
+  .tscroll,.blist{max-height:none!important;overflow:visible!important}
+  .kpi.hero{background:#fae8ff}
+  .tbl th{position:static}
+  input.fc{border:none;background:none;color:#111}
+}
+@media(max-width:900px){.grid2,.split,.slots{grid-template-columns:1fr}.topbar{padding-left:60px}.sec{padding:12px}}
+</style>
+</head>
+<body>
+
+<!-- Modulo raggiungibile solo dal WMS Hub (come Presenze) -->
+<div id="loginScreen">
+  <div class="lcard">
+    <div class="llogo"><span class="c1">WMS</span> <span class="c2">·</span> <span class="c3">Rendicontazione</span></div>
+    <div class="lchip">📑 Rendiconti mensili per commessa</div>
+    <p class="ldesc">Questo modulo è accessibile solo tramite <strong>WMS Hub</strong>. Effettua il login dal portale centrale.</p>
+    <a class="ba bacc" href="index.html" style="text-decoration:none">🏠 Vai a WMS Hub</a>
+    <p class="lnote">L'autenticazione è gestita centralmente da WMS Hub.</p>
+  </div>
+</div>
+
+<!-- Caricamento, primo avvio, accesso negato, scelta commessa -->
+<div id="gate"><div class="lcard" id="gateCard"></div></div>
+
+<div id="appShell">
+  <header class="topbar">
+    <div class="tlogo"><span class="c1">WMS</span> <span class="c2">·</span> <span class="c3">Rendicontazione</span></div>
+    <div class="tdiv"></div>
+    <span class="cchip" id="tCommessa" onclick="cambiaCommessa()" title="Cambia commessa">—</span>
+    <div class="mese-wrap"><label for="tMese">Mese di riferimento</label>
+      <input type="month" id="tMese" class="fc sm" onchange="setMese(this.value)"></div>
+    <span class="st" id="tStato" style="display:none"></span>
+    <div class="tright">
+      <button class="btn-top" id="btnXls" onclick="esportaExcel()" disabled>⬇ Excel</button>
+      <button class="btn-top" id="btnPrt" onclick="stampa()" disabled>🖨 Stampa / PDF</button>
+      <span class="pbadge" id="permBadge">—</span>
+      <div class="ubadge"><div id="uavW"></div><span id="uName">—</span></div>
+    </div>
+  </header>
+  <div id="authBanner">⚠ Sessione Google scaduta: i salvataggi sono sospesi. <button class="ba bghost" onclick="authRelogin()">↻ Riaccedi</button></div>
+  <nav class="snav">
+    <button class="snb on" data-sec="Rend" onclick="switchSec('Rend')"><span class="sndot"></span>Rendiconto</button>
+    <button class="snb adm" data-sec="Imp" onclick="switchSec('Imp')"><span class="sndot"></span>Import dati</button>
+    <button class="snb" data-sec="List" onclick="switchSec('List')"><span class="sndot"></span>Listino</button>
+    <button class="snb" data-sec="Sto" onclick="switchSec('Sto')"><span class="sndot"></span>Storico</button>
+    <button class="snb adm" data-sec="Log" onclick="switchSec('Log')"><span class="sndot"></span>Log</button>
+    <button class="snb adm" data-sec="Adm" onclick="switchSec('Adm')"><span class="sndot"></span>Utenti &amp; Commesse</button>
+  </nav>
+  <div class="sec on" id="secRend"></div>
+  <div class="sec" id="secImp"></div>
+  <div class="sec" id="secList"></div>
+  <div class="sec" id="secSto"></div>
+  <div class="sec" id="secLog"></div>
+  <div class="sec" id="secAdm"></div>
+</div>
+
+<div class="mo hide" id="mo"><div class="mc">
+  <div class="mt" id="moT"></div><div class="ms" id="moS"></div>
+  <div id="moX"></div>
+  <div class="mbtns"><button class="ba bghost" id="moNo">Annulla</button><button class="ba bacc" id="moOk">Conferma</button></div>
+</div></div>
+<div id="tip"></div>
+<div id="toast"></div>
+<input type="file" id="fileIn" accept=".xlsx,.xls,.xlsm,.csv" multiple style="display:none">
+
+<script>
+// ==== CORE START ====
+// ═══════════════════════════════════════════════════════════
+//  MOTORE DI CALCOLO (funzioni pure: nessuna chiamata a Google)
+// ═══════════════════════════════════════════════════════════
+var MESI=['Gennaio','Febbraio','Marzo','Aprile','Maggio','Giugno','Luglio','Agosto','Settembre','Ottobre','Novembre','Dicembre'];
+
+// Intestazione normalizzata: minuscolo, senza accenti e senza simboli ("Qtà Disponibile" → "qtadisponibile")
+function normHdr(s){return String(s==null?'':s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,'');}
+
+// Colonne lette da ogni estrazione: chiave interna → intestazioni accettate. req = obbligatoria
+var FIELDS={
+  giacenza:{label:'Giacenza',cols:[
+    ['articolo',['Codice articolo']],['descrizione',['Descrizione articolo']],['magazzino',['Codice magazzino']],
+    ['bincode',['BinCode']],['uc',['Lotto/UCPallet','UCPallet','Lotto'],1],['qta',['Qtà Disponibile','Qta Disponibile'],1],
+    ['cdc',['Cdc'],1],['stato',['Stato']],['ponr',['PoNr']],['note',['Note Lotto/Seriale']],['ddt_forn',['NrDdtForn'],1],
+    ['posizione',['Posizione']],['fornitore',['Fornitore/Mittente']],['material_id',['MaterialID']],
+    ['data_reg',['Data Registrazione'],1,'d'],['data_ric',['Data Ricezione'],0,'d'],['data_fifo',['Data Fifo'],0,'d']]},
+  vds:{label:'VerbaliDiScarico',cols:[
+    ['docentry',['DocEntry'],1],['docnum',['DocNum']],['canceled',['Canceled']],['status',['Status']],
+    ['create_date',['CreateDate'],1,'d'],['data_doc',['Data Documento'],0,'d'],['bp',['Business Partner']],['nome_bp',['Nome BP']],
+    ['riferimento',['Riferimento']],['em_collegata',['Entrata Merci Collegata'],1],['plant',['Plant Riferimento']],
+    ['awb',['AWB']],['ddt',['DDT']],['po',['PO']],['tipo_merce',['TIPO_MERCE']],['cdc',['CDC']],['line_id',['LineId']],
+    ['tipo_imballo',['Tipo Imballo']],['quantita',['Quantità','Quantita'],1,'n'],['volume',['Volume Totale (m3)','Volume Totale'],0,'n'],
+    ['peso',['Peso Totle (Kg)','Peso Totale (Kg)','Peso Totale'],0,'n'],['note',['Note']]]},
+  trasporti:{label:'Trasporti',cols:[
+    ['progressivo',['SteProgressivo'],1],['data_sped',['SteDataSpedizione'],1,'d'],['data_cons',['SteDataConsegna'],0,'d'],
+    ['localita',['SteDestLocalita']],['provincia',['SteDestProvincia']],['rif_mitt',['SteRiferimentoMittente']],
+    ['nolo',['SteNolo'],1,'n'],['imponibile',['SteImponibile'],0,'n'],['bancali',['SteBancali'],0,'n'],['colli',['SteColli'],0,'n'],
+    ['peso',['StePesoKG'],0,'n'],['note',['SteNoteBolletta']],['operatore',['SteOperatore']]]}
+};
+FIELDS.giacenza.cols.forEach(function(c){if(c[0]==='qta')c[3]='n';});
+var TYPES=['giacenza','vds','trasporti'];
+function fieldKeys(t){return FIELDS[t].cols.map(function(c){return c[0];});}
+
+// Numeri in formato italiano o inglese ("6.480,00" "13,73" "1.500" 270)
+function parseNum(v){
+  if(v===null||v===undefined||v==='')return null;
+  if(typeof v==='number')return isFinite(v)?v:null;
+  var s=String(v).trim().replace(/\s|€/g,'');
+  if(!s)return null;
+  if(s.indexOf(',')>=0)s=s.replace(/\./g,'').replace(',','.');
+  else if(/^-?\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');
+  var n=Number(s);return isFinite(n)?n:null;
+}
+function pad2(n){return ('0'+n).slice(-2);}
+// Data → 'AAAA-MM-GG' ('' se non valida). Accetta seriale Excel, Date, "gg.mm.aa", "gg/mm/aaaa", "aaaa-mm-gg"
+function toISO(v){
+  if(v===null||v===undefined||v==='')return '';
+  if(v instanceof Date){if(isNaN(v))return '';return v.getFullYear()+'-'+pad2(v.getMonth()+1)+'-'+pad2(v.getDate());}
+  if(typeof v==='number'){
+    if(v<1)return ''; // solo orario
+    var ms=Math.round((v-25569)*86400000),d=new Date(ms);
+    return d.getUTCFullYear()+'-'+pad2(d.getUTCMonth()+1)+'-'+pad2(d.getUTCDate());
+  }
+  var s=String(v).trim(),m;
+  if((m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/)))return okD(+m[1],+m[2],+m[3]);
+  if((m=s.match(/^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{2}|\d{4})\b/))){var y=+m[3];if(y<100)y+=2000;return okD(y,+m[2],+m[1]);}
+  return '';
+  function okD(y,mo,d){if(mo<1||mo>12||d<1||d>31)return '';return y+'-'+pad2(mo)+'-'+pad2(d);}
+}
+function fmtD(iso){if(!iso)return '';var p=iso.split('-');return p[2]+'/'+p[1]+'/'+p[0];}
+function meseLabel(M){if(!M)return '';var p=M.split('-');return MESI[+p[1]-1]+' '+p[0];}
+function meseFine(M){var p=M.split('-');var d=new Date(Date.UTC(+p[0],+p[1],0));return M+'-'+pad2(d.getUTCDate());}
+function inMese(iso,M){return !!iso&&iso.slice(0,7)===M;}
+function sStr(v){return v===null||v===undefined?'':String(v).trim();}
+
+// Riconosce il tipo di foglio dall'intestazione: serve trovare tutte le colonne obbligatorie
+function detectType(hdr){
+  var h=hdr.map(normHdr);
+  for(var i=0;i<TYPES.length;i++){
+    var t=TYPES[i],ok=FIELDS[t].cols.filter(function(c){return c[2];}).every(function(c){return c[1].some(function(n){return h.indexOf(normHdr(n))>=0;});});
+    if(ok)return t;
+  }
+  return null;
+}
+// Righe grezze (array di array, riga 1 = intestazione) → oggetti con le chiavi interne, valori già normalizzati
+function mapRows(t,aoa){
+  var hdr=(aoa[0]||[]).map(normHdr),idx={},missing=[];
+  FIELDS[t].cols.forEach(function(c){
+    var j=-1;c[1].some(function(n){j=hdr.indexOf(normHdr(n));return j>=0;});
+    idx[c[0]]=j;if(j<0&&c[2])missing.push(c[1][0]);
+  });
+  var rows=[];
+  for(var r=1;r<aoa.length;r++){
+    var a=aoa[r]||[],o={_r:r+1},vuota=true;
+    FIELDS[t].cols.forEach(function(c){
+      var raw=idx[c[0]]>=0?a[idx[c[0]]]:'';
+      if(raw!==''&&raw!==null&&raw!==undefined&&String(raw).trim()!=='')vuota=false;
+      if(c[3]==='d'){o[c[0]]=toISO(raw);o['_raw_'+c[0]]=raw;}
+      else if(c[3]==='n'){var n=parseNum(raw);o[c[0]]=n===null?0:n;o['_nan_'+c[0]]=(n===null&&sStr(raw)!=='');o['_vuoto_'+c[0]]=sStr(raw)==='';}
+      else o[c[0]]=sStr(raw);
+    });
+    o._vuota=vuota;rows.push(o);
+  }
+  return {rows:rows,missing:missing};
+}
+
+// ── Anomalie: ogni voce "fix" si applica solo se l'utente la conferma; le "info" sono solo segnalazioni ──
+function anomalie(t,rows,M){
+  var fine=meseFine(M),out=[];
+  function add(id,tipo,titolo,dettaglio,lista,def){if(lista.length)out.push({id:id,tipo:tipo,titolo:titolo,dettaglio:dettaglio,n:lista.length,righe:lista.map(function(x){return x._r;}),def:!!def});}
+  var piene=rows.filter(function(r){return !r._vuota;});
+  add(t+'_vuote','fix','Righe vuote','Righe senza alcun dato: vengono scartate.',rows.filter(function(r){return r._vuota;}),true);
+  if(t==='giacenza'){
+    add('g_vuoto_uc','fix','Righe senza Lotto/UCPallet','Righe con dati ma senza codice UC: ogni riga vale comunque 1 pallet. Se confermi vengono scartate.',piene.filter(function(r){return !r.uc;}),false);
+    add('g_qta','info','Qtà Disponibile non numerica','Contate come pallet ma con 0 colli.',piene.filter(function(r){return r._nan_qta;}));
+    add('g_nodata','info','Data Registrazione mancante o non valida','Contate nel totale, raggruppate come "Senza data".',piene.filter(function(r){return !r.data_reg;}));
+    add('g_dopo','fix','Registrate dopo la fine del mese','Pallet con Data Registrazione successiva al '+fmtD(fine)+' (estrazione fatta dopo la chiusura del mese): esclusi dalla giacenza del mese.',piene.filter(function(r){return r.data_reg&&r.data_reg>fine;}),true);
+    var cnt={};piene.forEach(function(r){if(r.uc){var k=r.uc.toUpperCase();cnt[k]=(cnt[k]||0)+1;}});
+    var seen={},dup=[];piene.forEach(function(r){if(!r.uc)return;var k=r.uc.toUpperCase();if(cnt[k]>1){if(seen[k])dup.push(r);seen[k]=1;}});
+    add('g_dup_uc','fix','Stesso Lotto/UCPallet su più righe','Lo stesso UC compare su più righe (pallet misto o doppia registrazione). Se confermi il pallet viene contato una sola volta; i colli restano tutti.',dup,false);
+    add('g_nostato','info','Stato vuoto','Righe senza Stato: incluse nel conteggio.',piene.filter(function(r){return !r.stato;}));
+  }
+  if(t==='vds'){
+    add('v_annullati','fix','VDS annullati','Righe con Canceled = Y: escluse da tutti i conteggi.',piene.filter(function(r){return /^y/i.test(r.canceled);}),true);
+    var k2={},dup2=[];piene.forEach(function(r){var k=r.docentry+'|'+r.line_id;if(k2[k])dup2.push(r);k2[k]=1;});
+    add('v_dup','fix','Righe duplicate','Stesso DocEntry e stessa LineId ripetuti: si tiene una sola riga.',dup2,true);
+    add('v_dopo','fix','VDS creati dopo la fine del mese','CreateDate successiva al '+fmtD(fine)+': esclusi da ingressi e merce non registrata del mese.',piene.filter(function(r){return r.create_date&&r.create_date>fine;}),true);
+    add('v_nodata','info','CreateDate mancante o non valida','Non entrano nella movimentazione IN del mese, solo nello storico registrata/non registrata.',piene.filter(function(r){return !r.create_date;}));
+    add('v_qta','info','Quantità non numerica','Contate con 0 bancali.',piene.filter(function(r){return r._nan_quantita;}));
+    add('v_imballo','info','Tipo Imballo diverso da Pallet','La Quantità di queste righe viene sommata ai bancali come per i pallet.',piene.filter(function(r){return r.tipo_imballo&&!/^pallet$/i.test(r.tipo_imballo);}));
+  }
+  if(t==='trasporti'){
+    add('t_fuori','fix','Spedizioni fuori dal mese','SteDataSpedizione mancante o non di '+meseLabel(M)+': escluse dai trasporti del mese.',piene.filter(function(r){return !inMese(r.data_sped,M);}),true);
+    var k3={},dup3=[];piene.forEach(function(r){if(k3[r.progressivo])dup3.push(r);k3[r.progressivo]=1;});
+    add('t_dup','fix','SteProgressivo ripetuto','La stessa spedizione compare più volte: contata una sola volta.',dup3,true);
+    add('t_nolo','info','SteNolo vuoto o non numerico','Non si può assegnare a una voce di listino: finisce tra i non classificati.',piene.filter(function(r){return r._vuoto_nolo||r._nan_nolo;}));
+  }
+  return out;
+}
+// Applica le correzioni confermate; restituisce le righe pulite e il riepilogo di cosa è stato fatto
+function applicaCorrezioni(t,rows,lista,scelte){
+  var via={},flag={},fatte=[];
+  lista.forEach(function(a){
+    if(a.tipo!=='fix'||!scelte[a.id])return;
+    fatte.push({id:a.id,titolo:a.titolo,n:a.n});
+    a.righe.forEach(function(r){if(a.id==='g_dup_uc')flag[r]=1;else via[r]=1;});
+  });
+  var out=rows.filter(function(r){return !via[r._r]&&!r._vuota;}).map(function(r){
+    var o={};fieldKeys(t).forEach(function(k){o[k]=r[k];});
+    if(t==='giacenza')o.uc_dup=flag[r._r]?'SI':'';
+    return o;
+  });
+  return {rows:out,fatte:fatte};
+}
+
+// ── Listino di partenza (dal prospetto Excel di Capri) ──
+var LISTINO_DEFAULT=[
+  {codice:'SME-STO-MON-01',descrizione:'Giacenza Mensile',um:'pallet',tariffa:5,fonte:'GIACENZA_MENSILE',nolo:'',sezione:'STANDARD',note:'Pallet a dimora + pallet nei VDS non ancora ingressati'},
+  {codice:'SME-IN-PLT-01',descrizione:'Movimentazione (Inbound)',um:'pallet',tariffa:4,fonte:'MOV_IN',nolo:'',sezione:'STANDARD',note:'Bancali dei Verbali di Scarico del mese'},
+  {codice:'SME-OUT-PLT-01',descrizione:'Movimentazione (Outbound)',um:'pallet',tariffa:4,fonte:'MANUALE',nolo:'',sezione:'STANDARD',note:'Gestione merce in uscita'},
+  {codice:'SME-ADM-DDT-01',descrizione:'Gestione Amministrativa (Emissione DDT)',um:'doc.',tariffa:5.1,fonte:'MANUALE',nolo:'',sezione:'STANDARD',note:'Gestione e creazione documento di trasporto'},
+  {codice:'SME-TRN-SNG-01',descrizione:'Trasporti & Navettamenti - Multiplo (Movimoda/Logistica ATS)',um:'viaggi',tariffa:165,fonte:'TRASPORTO',nolo:'165',sezione:'STANDARD',note:'Più viaggi al giorno (1 stop per viaggio)'},
+  {codice:'SME-TRN-SNG-02',descrizione:'Trasporti & Navettamenti - Singolo viaggio (Movimoda/Logistica ATS)',um:'viaggi',tariffa:220,fonte:'TRASPORTO',nolo:'220',sezione:'STANDARD',note:'1 solo viaggio al giorno (1 stop per viaggio)'},
+  {codice:'SME-TRN-SNG-03',descrizione:'Trasporti & Navettamenti - Capri_Nola/Logistica ATS',um:'viaggi',tariffa:270,fonte:'TRASPORTO',nolo:'270',sezione:'STANDARD',note:'Trasferimenti Capri Nola → Logistica ATS'},
+  {codice:'SME-HR-EXTRA-01',descrizione:'Risorse Umane & Manodopera - Ore Extra',um:'ore',tariffa:22,fonte:'MANUALE',nolo:'',sezione:'EXTRA',note:'Prestazioni in economia (magazzino / ufficio)'},
+  {codice:'SME-VAS-RIF-PLT',descrizione:'Rifacimento e Ricondizionamento Pallet',um:'pallet',tariffa:0.75,fonte:'MANUALE',nolo:'',sezione:'EXTRA',note:'Rifasciatura / messa in sicurezza bancali'}
+].map(function(r,i){r.ordine=i+1;r.attiva='SI';return r;});
+var FONTI={GIACENZA_MENSILE:'Auto · giacenza mensile',MOV_IN:'Auto · bancali VDS del mese',TRASPORTO:'Auto · trasporti per SteNolo',MANUALE:'Manuale'};
+
+// valori salvati su Sheets: sempre con il punto decimale ('0.125' = 0,125); il formato italiano lo gestisce parseNum
+function num(v){if(typeof v==='number')return isFinite(v)?v:0;var s=String(v==null?'':v).trim();if(/^-?\d+(\.\d+)?(e[-+]?\d+)?$/i.test(s))return Number(s);var n=parseNum(s);return n===null?0:n;}
+function r2(n){return Math.round(n*100)/100;}
+function groupBy(arr,keyFn){var m={},ord=[];arr.forEach(function(x){var k=keyFn(x);if(!(k in m)){m[k]=[];ord.push(k);}m[k].push(x);});return {m:m,keys:ord};}
+function uniq(arr){var s={},n=0;arr.forEach(function(x){if(!s[x]){s[x]=1;n++;}});return n;}
+
+// d = {giacenza:[...], vds:[...], trasporti:[...]} già corretti e del solo mese M
+function calcola(M,d,listino,manuali,iva){
+  var fine=meseFine(M);
+  var G=d.giacenza||[],V=(d.vds||[]),T=d.trasporti||[];
+  // 1-3 Giacenza a dimora (una riga = un pallet; le righe UC doppie confermate non contano come pallet)
+  function pl(r){return r.uc_dup==='SI'?0:1;}
+  var palletDimora=0,colli=0;G.forEach(function(r){palletDimora+=pl(r);colli+=num(r.qta);});
+  function agg(keyFn,sortFn){
+    var g=groupBy(G,keyFn),rows=g.keys.map(function(k){var a=g.m[k];return {k:k,pallet:a.reduce(function(s,r){return s+pl(r);},0),colli:r2(a.reduce(function(s,r){return s+num(r.qta);},0))};});
+    return rows.sort(sortFn);
+  }
+  var perData=agg(function(r){return r.data_reg||'';},function(a,b){return (a.k||'9')<(b.k||'9')?-1:(a.k||'9')>(b.k||'9')?1:0;});
+  var perCdc=agg(function(r){return r.cdc||'(vuoto)';},function(a,b){return b.pallet-a.pallet||(a.k<b.k?-1:1);});
+  var perDdt=agg(function(r){return r.ddt_forn||'(vuoto)';},function(a,b){return b.pallet-a.pallet||(a.k<b.k?-1:a.k>b.k?1:0);});
+  // 4 VDS del mese per CreateDate (N. VDS = DocEntry distinti; bancali e volume = somma delle righe)
+  var vMese=V.filter(function(r){return inMese(r.create_date,M);});
+  var gv=groupBy(vMese,function(r){return r.create_date;});
+  var vdsGiorni=gv.keys.sort().map(function(k){var a=gv.m[k];return {k:k,vds:uniq(a.map(function(r){return r.docentry;})),righe:a.length,bancali:r2(a.reduce(function(s,r){return s+num(r.quantita);},0)),volume:r2(a.reduce(function(s,r){return s+num(r.volume);},0))};});
+  var movIn=r2(vMese.reduce(function(s,r){return s+num(r.quantita);},0));
+  var vdsMese=uniq(vMese.map(function(r){return r.docentry;}));
+  var volMese=r2(vMese.reduce(function(s,r){return s+num(r.volume);},0));
+  // 5 Registrata / non registrata (storico fino a fine mese)
+  var vSto=V.filter(function(r){return !r.create_date||r.create_date<=fine;});
+  function regAgg(lista){return {vds:uniq(lista.map(function(r){return r.docentry;})),bancali:r2(lista.reduce(function(s,r){return s+num(r.quantita);},0))};}
+  var reg=regAgg(vSto.filter(function(r){return !!sStr(r.em_collegata);})),nonReg=regAgg(vSto.filter(function(r){return !sStr(r.em_collegata);}));
+  var nonRegLista=vSto.filter(function(r){return !sStr(r.em_collegata);});
+  var giacMensile=r2(palletDimora+nonReg.bancali);
+  // 6 Trasporti: spedizioni distinte per SteNolo
+  var tLines=(listino||[]).filter(function(l){return l.fonte==='TRASPORTO'&&String(l.attiva||'SI').toUpperCase()!=='NO';});
+  var tSeen={},tUniq=[];T.forEach(function(r){if(!tSeen[r.progressivo]){tSeen[r.progressivo]=1;tUniq.push(r);}});
+  function noloOf(l){var n=parseNum(l.nolo);return n===null?parseNum(l.tariffa):n;}
+  var trasporti=tLines.map(function(l){var n=noloOf(l);var lista=tUniq.filter(function(r){return Math.abs(num(r.nolo)-n)<0.005;});return {codice:l.codice,descrizione:l.descrizione,nolo:n,tariffa:num(l.tariffa),n:lista.length,lista:lista};});
+  var classificati={};trasporti.forEach(function(x){x.lista.forEach(function(r){classificati[r.progressivo]=1;});});
+  var nonClass=tUniq.filter(function(r){return !classificati[r.progressivo];});
+  // Riepilogo costi
+  manuali=manuali||{};
+  var righe=(listino||[]).filter(function(l){return String(l.attiva||'SI').toUpperCase()!=='NO';})
+    .slice().sort(function(a,b){return num(a.ordine)-num(b.ordine);})
+    .map(function(l){
+      var q=0,auto='';
+      if(l.fonte==='GIACENZA_MENSILE'){q=giacMensile;auto=palletDimora+' a dimora + '+nonReg.bancali+' non ingressati (VDS senza Entrata Merci)';}
+      else if(l.fonte==='MOV_IN'){q=movIn;auto=vdsMese+' VDS / '+movIn+' bancali del mese';}
+      else if(l.fonte==='TRASPORTO'){var tx=trasporti.filter(function(x){return x.codice===l.codice;})[0];q=tx?tx.n:0;auto='SteNolo '+(tx?tx.nolo:'?')+': '+q+' spedizioni';}
+      else {q=num(manuali[l.codice]);auto='Inserimento manuale';}
+      var tar=num(l.tariffa);
+      return {codice:l.codice,descrizione:l.descrizione,um:l.um,fonte:l.fonte,sezione:(l.sezione||'STANDARD').toUpperCase(),qta:r2(q),tariffa:tar,valore:r2(q*tar),auto:auto,note:l.note||''};
+    });
+  var totStd=r2(righe.filter(function(r){return r.sezione!=='EXTRA';}).reduce(function(s,r){return s+r.valore;},0));
+  var totExtra=r2(righe.filter(function(r){return r.sezione==='EXTRA';}).reduce(function(s,r){return s+r.valore;},0));
+  var aliq=iva===undefined||iva===null||iva===''?22:num(iva);
+  var imponibile=r2(totStd+totExtra),ivaVal=r2(imponibile*aliq/100);
+  return {
+    mese:M,fine:fine,
+    kpi:{giacenza_mensile:giacMensile,pallet_dimora:palletDimora,colli:r2(colli),pallet_non_ingressati:nonReg.bancali,
+      mov_in:movIn,vds_mese:vdsMese,volume_mese:volMese,trasporti:tUniq.length,trasporti_non_class:nonClass.length,
+      imponibile:imponibile,iva:ivaVal,totale:r2(imponibile+ivaVal)},
+    perData:perData,perCdc:perCdc,perDdt:perDdt,vdsGiorni:vdsGiorni,reg:reg,nonReg:nonReg,nonRegLista:nonRegLista,
+    trasporti:trasporti,nonClass:nonClass,righe:righe,totStd:totStd,totExtra:totExtra,aliquota:aliq,imponibile:imponibile,ivaVal:ivaVal,totale:r2(imponibile+ivaVal)
+  };
+}
+
+// ═══════════════════════════════════════════════════════════
+//  CONFIGURAZIONE MODULO — Rendicontazione (multi-commessa)
+// ═══════════════════════════════════════════════════════════
+var CFG={
+  APP:'Rendicontazione',
+  FOLDER_ID:'1S8M6VzHd7dzQuelLF3mBHcqqnFzMF9-o',     // cartella Drive radice del modulo
+  CONFIG_NAME:'RENDICONTAZIONE_CONFIG',               // utenti + commesse
+  DB_PREFIX:'DB_RENDICONTO_',                         // un database per commessa
+  LOG_PREFIX:'Log_Rendicontazione_',                  // registro attività annuale, un tab per mese (come Presenze)
+  SUPER_ADMINS:['atssegnalazioni@gmail.com','daniele.izzo.ats@gmail.com'],
+  COMMESSE_INIZIALI:[{codice:'CAPRI',nome:'Capri srl (Alcott)'}]
+};
+var SCHEMA_CONF={
+  UTENTI:['email','nome','ruolo','attivo','commesse','aggiunto_da','aggiunto_il'],
+  COMMESSE:['codice','nome','file_id','attiva','creata_da','creata_il']
+};
+var SCHEMA_DB={
+  LISTINO:['codice','descrizione','um','tariffa','fonte','nolo','sezione','ordine','attiva','note'],
+  PARAMETRI:['chiave','valore','descrizione'],
+  RENDICONTI:['mese','stato','importato_il','importato_da','file_origine','correzioni','quantita_manuali','note_righe','kpi','righe','imponibile','iva','totale','aggiornato_il','aggiornato_da','chiuso_il','chiuso_da'],
+  DATI_GIACENZA:['mese'].concat(fieldKeys('giacenza'),['uc_dup']),
+  DATI_VDS:['mese'].concat(fieldKeys('vds')),
+  DATI_TRASPORTI:['mese'].concat(fieldKeys('trasporti'))
+};
+var DATI_TAB={giacenza:'DATI_GIACENZA',vds:'DATI_VDS',trasporti:'DATI_TRASPORTI'};
+
+// ═══════════════════════════════════════════════════════════
+//  STATO
+// ═══════════════════════════════════════════════════════════
+var TOKEN=null,uEmail='',uName='',uPic='',hubRole='';
+var S={user:null,conf:{UTENTI:[],COMMESSE:[]},commessa:null,listino:[],param:[],rendiconti:[],dati:null,M:'',R:null,sec:'Rend',imp:null};
+
+// ═══════════════════════════════════════════════════════════
+//  UTILITÀ UI
+// ═══════════════════════════════════════════════════════════
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function fN(n,dec){n=Number(n)||0;return n.toLocaleString('it-IT',{minimumFractionDigits:dec||0,maximumFractionDigits:dec===undefined?2:dec});}
+function fE(n){return (Number(n)||0).toLocaleString('it-IT',{style:'currency',currency:'EUR'});}
+var toastT=null;
+function toast(msg,type){var t=$('toast');t.textContent=msg;t.className='show '+(type||'');clearTimeout(toastT);toastT=setTimeout(function(){t.className='';},type?4500:2600);}
+function lsG(k){try{var s=localStorage.getItem('rend_'+k);return s?JSON.parse(s):null;}catch(e){return null;}}
+function lsS(k,v){try{if(v===null)localStorage.removeItem('rend_'+k);else localStorage.setItem('rend_'+k,JSON.stringify(v));}catch(e){}}
+function spin(t){return '<div class="state"><div class="spinner"></div><div>'+esc(t||'Caricamento…')+'</div></div>';}
+function stateBox(ico,tit,sub,extra){return '<div class="state"><div class="state-ico">'+ico+'</div><div class="state-title">'+esc(tit)+'</div>'+(sub?'<div style="max-width:520px;line-height:1.6">'+sub+'</div>':'')+(extra||'')+'</div>';}
+function nowIso(){return new Date().toISOString();}
+function nowIt(){return new Date().toLocaleString('it-IT');}
+function jsonP(s,def){try{return s?JSON.parse(s):def;}catch(e){return def;}}
+function meseCorrente(){var d=new Date();d.setDate(1);d.setMonth(d.getMonth()-1);return d.getFullYear()+'-'+pad2(d.getMonth()+1);}
+// Conferma modale (Promise<boolean>); extraHtml opzionale, valida(el) → messaggio d'errore o ''
+function ask(titolo,testo,okLabel,extraHtml,valida){
+  return new Promise(function(res){
+    $('moT').textContent=titolo;$('moS').textContent=testo||'';$('moX').innerHTML=extraHtml||'';
+    $('moOk').textContent=okLabel||'Conferma';$('mo').classList.remove('hide');
+    function chiudi(v){$('mo').classList.add('hide');$('moOk').onclick=null;$('moNo').onclick=null;res(v);}
+    $('moNo').onclick=function(){chiudi(false);};
+    $('moOk').onclick=function(){if(valida){var e=valida($('moX'));if(e){toast(e,'err');return;}}chiudi(true);};
+  });
+}
+// tooltip unico per tutti i grafici
+document.addEventListener('mousemove',function(e){
+  var el=e.target.closest&&e.target.closest('[data-tip]'),tip=$('tip');
+  if(!el){tip.style.display='none';return;}
+  tip.textContent=el.getAttribute('data-tip');tip.style.display='block';
+  var x=e.clientX+14,y=e.clientY+14,w=tip.offsetWidth,h=tip.offsetHeight;
+  if(x+w>innerWidth-8)x=e.clientX-w-14;if(y+h>innerHeight-8)y=e.clientY-h-14;
+  tip.style.left=x+'px';tip.style.top=y+'px';
+});
+
+// ═══════════════════════════════════════════════════════════
+//  AUTH — delegata al WMS Hub (come Presenze)
+// ═══════════════════════════════════════════════════════════
+var _hubRetry=0;
+function waitHub(){
+  if(!window._HUB_TOKEN){
+    if(_hubRetry<25){_hubRetry++;setTimeout(waitHub,100);return;}
+    $('loginScreen').style.display='flex';return;
+  }
+  var u=window._HUB_USER||{};
+  TOKEN=window._HUB_TOKEN;uEmail=String(u.email||'').toLowerCase().trim();uName=u.name||u.email||'';uPic=u.pic||u.picture||'';hubRole=u.role||'';
+  if(!uEmail){
+    gate('⏳','Accesso in corso…','');
+    gcall('https://www.googleapis.com/oauth2/v2/userinfo').then(function(p){uEmail=String(p.email||'').toLowerCase();uName=p.name||uEmail;avvia();})
+      .catch(function(e){gateErr('Impossibile leggere il profilo Google: '+e.message);});
+    return;
+  }
+  avvia();
+}
+function getToken(){if(window._HUB_TOKEN)TOKEN=window._HUB_TOKEN;return TOKEN;}
+function isSuper(){return CFG.SUPER_ADMINS.indexOf(uEmail)>=0||hubRole==='superadmin';}
+window.addEventListener('load',function(){setTimeout(waitHub,50);});
+
+var _authBad=false,_lastHubTok=null;
+function authSetBad(b){if(b&&!_authBad)logEvent({area:'Accesso',azione:'Sessione Google scaduta'});_authBad=!!b;$('authBanner').style.display=_authBad?'block':'none';}
+function authPing(){if(!getToken())return;gcall('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)').then(function(){if(_authBad){authSetBad(false);toast('✓ Sessione Google ripristinata');}}).catch(function(){});}
+setInterval(authPing,3*60*1000);
+setInterval(function(){var t=window._HUB_TOKEN||null;if(t&&t!==_lastHubTok){_lastHubTok=t;if(_authBad)authPing();}},10000);
+function authRelogin(){try{window.top.location.reload();}catch(e){location.reload();}}
+
+// ═══════════════════════════════════════════════════════════
+//  GOOGLE API con ritentativi (429/5xx/rete) e token aggiornato dall'Hub
+// ═══════════════════════════════════════════════════════════
+function sleep(ms){return new Promise(function(r){setTimeout(r,ms);});}
+function gcall(url,opt,attempt){
+  opt=opt||{};attempt=attempt||0;
+  var tok=getToken();
+  var headers={Authorization:'Bearer '+tok};if(opt.body)headers['Content-Type']='application/json';
+  return fetch(url,{method:opt.method||'GET',headers:headers,body:opt.body?JSON.stringify(opt.body):undefined})
+  .catch(function(e){if(attempt<3)return sleep(800*(attempt+1)).then(function(){return 'RETRY';});throw new Error('Rete non raggiungibile: '+e.message);})
+  .then(function(r){
+    if(r==='RETRY')return gcall(url,opt,attempt+1);
+    if(r.status===401&&attempt<2){return sleep(1500).then(function(){if(getToken()!==tok||attempt<1)return gcall(url,opt,attempt+1);authSetBad(true);throw new Error('Sessione Google scaduta');});}
+    if(r.status===401){authSetBad(true);}
+    if((r.status===429||r.status>=500)&&attempt<4)return sleep(1000*Math.pow(2,attempt)+Math.random()*400).then(function(){return gcall(url,opt,attempt+1);});
+    if(!r.ok)return r.text().then(function(t){var m=t;try{m=JSON.parse(t).error.message;}catch(e){}var er=new Error('Google API '+r.status+': '+m);er.status=r.status;throw er;});
+    if(r.status===204)return {};
+    return r.text().then(function(t){return t?JSON.parse(t):{};});
+  });
+}
+var DRIVE='https://www.googleapis.com/drive/v3/files',SHEETS='https://sheets.googleapis.com/v4/spreadsheets';
+var Drive={
+  find:function(folder,name){
+    var q="'"+folder+"' in parents and name='"+name.replace(/'/g,"\\'")+"' and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false";
+    return gcall(DRIVE+'?supportsAllDrives=true&includeItemsFromAllDrives=true&orderBy=createdTime&fields=files(id,name)&q='+encodeURIComponent(q)).then(function(j){return (j.files||[])[0]||null;});
+  },
+  findAnywhere:function(name){
+    var q="name='"+name.replace(/'/g,"\\'")+"' and mimeType='application/vnd.google-apps.spreadsheet' and trashed=false";
+    return gcall(DRIVE+'?supportsAllDrives=true&includeItemsFromAllDrives=true&corpora=allDrives&orderBy=createdTime&fields=files(id,name)&q='+encodeURIComponent(q)).then(function(j){return (j.files||[])[0]||null;});
+  },
+  create:function(name,parent){return gcall(DRIVE+'?supportsAllDrives=true&fields=id',{method:'POST',body:{name:name,mimeType:'application/vnd.google-apps.spreadsheet',parents:[parent]}}).then(function(j){return j.id;});},
+  perms:function(id){return gcall(DRIVE+'/'+id+'/permissions?supportsAllDrives=true&fields=permissions(id,emailAddress,role,type)').then(function(j){return j.permissions||[];});},
+  // concede il ruolo richiesto (reader/writer) senza toccare proprietari e ruoli superiori
+  grant:function(id,email,role,list){
+    var p=list.filter(function(x){return x.type==='user'&&String(x.emailAddress||'').toLowerCase()===email;})[0];
+    if(p){
+      if(p.role===role||['owner','organizer','fileOrganizer'].indexOf(p.role)>=0||(p.role==='writer'&&role==='reader'))return Promise.resolve('ok');
+      return gcall(DRIVE+'/'+id+'/permissions/'+p.id+'?supportsAllDrives=true',{method:'PATCH',body:{role:role}}).then(function(){return 'aggiornato';});
+    }
+    return gcall(DRIVE+'/'+id+'/permissions?supportsAllDrives=true&sendNotificationEmail=false',{method:'POST',body:{type:'user',role:role,emailAddress:email}}).then(function(){return 'condiviso';});
+  }
+};
+function colL(i){var s='';i=i+1;while(i>0){var m=(i-1)%26;s=String.fromCharCode(65+m)+s;i=Math.floor((i-1)/26);}return s;}
+
+// Archivio su Google Sheets: un file, un foglio per tabella, riga 1 = intestazioni (stessa logica di Inventario)
+function makeStore(schema){
+  var st={id:null,cols:{},schema:schema,
+    url:function(p){return SHEETS+'/'+st.id+p;},
+    rng:function(sh,a1){return encodeURIComponent("'"+sh+"'!"+a1);},
+    lastCol:function(sh){return colL(st.cols[sh].length-1);},
+    create:function(name,folder){
+      return Drive.create(name,folder).then(function(id){st.id=id;st.cols={};return st.ensureSchema();})
+      .then(function(){return gcall(st.url('?fields=sheets.properties(title,sheetId)'));})
+      .then(function(meta){
+        var extra=(meta.sheets||[]).filter(function(s){return !st.schema[s.properties.title];});
+        if(extra.length)return gcall(st.url(':batchUpdate'),{method:'POST',body:{requests:extra.map(function(s){return {deleteSheet:{sheetId:s.properties.sheetId}};})}});
+      }).then(function(){return st.id;});
+    },
+    // crea i fogli mancanti e completa le intestazioni; readOnly = solo lettura intestazioni
+    ensureSchema:function(readOnly){
+      var names=Object.keys(st.schema);
+      var p=readOnly?Promise.resolve():gcall(st.url('?fields=sheets.properties(title)')).then(function(meta){
+        var ex=(meta.sheets||[]).map(function(s){return s.properties.title;});
+        var miss=names.filter(function(n){return ex.indexOf(n)<0;});
+        if(miss.length)return gcall(st.url(':batchUpdate'),{method:'POST',body:{requests:miss.map(function(t){return {addSheet:{properties:{title:t,gridProperties:{frozenRowCount:1}}}};})}});
+      });
+      return p.then(function(){return gcall(st.url('/values:batchGet?'+names.map(function(n){return 'ranges='+st.rng(n,'1:1');}).join('&')));})
+      .then(function(res){
+        var data=[];
+        names.forEach(function(n,i){
+          var hdr=((((res.valueRanges||[])[i]||{}).values||[])[0]||[]).map(function(h){return String(h).trim();});
+          var add=st.schema[n].filter(function(c){return hdr.indexOf(c)<0;});
+          var full=hdr.concat(add);if(add.length)data.push({range:"'"+n+"'!A1",values:[full]});st.cols[n]=full;
+        });
+        if(data.length&&!readOnly)return gcall(st.url('/values:batchUpdate'),{method:'POST',body:{valueInputOption:'RAW',data:data}});
+      });
+    },
+    toObjects:function(values){
+      if(!values||!values.length)return [];
+      var hdr=values[0].map(function(h){return String(h).trim();}),out=[];
+      for(var i=1;i<values.length;i++){
+        var r=values[i]||[];if(!r.some(function(v){return v!==''&&v!=null;}))continue;
+        var o={_row:i+1};hdr.forEach(function(h,j){if(h)o[h]=r[j]==null?'':r[j];});out.push(o);
+      }
+      return out;
+    },
+    readSheets:function(sheets){
+      return gcall(st.url('/values:batchGet?'+sheets.map(function(n){return 'ranges='+st.rng(n,'A1:'+st.lastCol(n));}).join('&')))
+      .then(function(res){var o={};sheets.forEach(function(n,i){o[n]=st.toObjects(res.valueRanges[i].values);});return o;});
+    },
+    append:function(sh,objs){
+      if(!objs.length)return Promise.resolve();
+      var cols=st.cols[sh],rows=objs.map(function(o){return cols.map(function(c){return o[c]==null?'':String(o[c]);});}),p=Promise.resolve();
+      for(var i=0;i<rows.length;i+=4000)(function(chunk){p=p.then(function(){return gcall(st.url('/values/'+st.rng(sh,'A1')+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS'),{method:'POST',body:{values:chunk}});});})(rows.slice(i,i+4000));
+      return p;
+    },
+    clearData:function(sh){return gcall(st.url('/values/'+st.rng(sh,'A2:'+st.lastCol(sh))+':clear'),{method:'POST',body:{}});},
+    writeAll:function(sh,objs){return st.clearData(sh).then(function(){return st.append(sh,objs);});},
+    sheetId:function(sh){return gcall(st.url('?fields=sheets.properties(title,sheetId)')).then(function(m){var s=(m.sheets||[]).filter(function(x){return x.properties.title===sh;})[0];if(!s)throw new Error('Foglio '+sh+' non trovato');return s.properties.sheetId;});},
+    // elimina tutte le righe con colonna = valore (blocchi contigui, dal basso verso l'alto)
+    deleteWhere:function(sh,col,val){
+      var L=colL(st.cols[sh].indexOf(col));
+      return Promise.all([st.sheetId(sh),gcall(st.url('/values/'+st.rng(sh,L+'2:'+L)))]).then(function(a){
+        var sid=a[0],vals=a[1].values||[],runs=[],cur=null;
+        vals.forEach(function(r,i){var row=i+1;if(String(r[0]==null?'':r[0])===val){if(cur&&cur.e===row){cur.e=row+1;}else{cur={s:row,e:row+1};runs.push(cur);}}});
+        if(!runs.length)return 0;
+        var n=runs.reduce(function(s,x){return s+x.e-x.s;},0);
+        runs.sort(function(x,y){return y.s-x.s;});
+        return gcall(st.url(':batchUpdate'),{method:'POST',body:{requests:runs.map(function(x){return {deleteDimension:{range:{sheetId:sid,dimension:'ROWS',startIndex:x.s,endIndex:x.e}}};})}}).then(function(){return n;});
+      });
+    },
+    // aggiorna la riga con la chiave indicata (o la aggiunge in coda)
+    upsert:function(sh,keyCol,obj){
+      var cols=st.cols[sh],L=colL(cols.indexOf(keyCol));
+      return gcall(st.url('/values/'+st.rng(sh,L+'2:'+L))).then(function(res){
+        var row=0;(res.values||[]).some(function(r,i){if(String(r[0]==null?'':r[0]).trim()===String(obj[keyCol])){row=i+2;return true;}});
+        if(!row)return st.append(sh,[obj]);
+        return gcall(st.url('/values/'+st.rng(sh,'A'+row+':'+st.lastCol(sh)+row)+'?valueInputOption=RAW'),{method:'PUT',body:{values:[cols.map(function(c){return obj[c]==null?'':String(obj[c]);})]}});
+      });
+    }
+  };
+  return st;
+}
+var CONF=makeStore(SCHEMA_CONF),DB=makeStore(SCHEMA_DB);
+
+// ═══════════════════════════════════════════════════════════
+//  REGISTRO ATTIVITÀ (come Presenze): file annuale nella cartella del modulo,
+//  un tab per mese, righe sempre accodate; coda salvata in sessionStorage
+// ═══════════════════════════════════════════════════════════
+var LOG_HDR=['Data/Ora','Utente','Nome','Commessa','Area','Azione','Mese rif.','Dettagli','Sessione'];
+var _logQ=[],_logT=null,_logBusy=false,_logFile={},_logTabs={},_logSess=Math.random().toString(36).slice(2,8);
+function _logTs(d){return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())+' '+pad2(d.getHours())+':'+pad2(d.getMinutes())+':'+pad2(d.getSeconds());}
+function _logStr(v){if(v==null)return '';if(typeof v==='object'){try{v=JSON.stringify(v);}catch(e){v=String(v);}}v=String(v);return v.length>2000?v.slice(0,2000)+'…':v;}
+function _logSaveQ(){try{sessionStorage.setItem('rendLogQ',JSON.stringify(_logQ));}catch(e){}}
+function logEvent(o){
+  try{
+    if(!uEmail)return;var now=new Date();
+    _logQ.push({t:now.toISOString(),row:[_logTs(now),uEmail,uName||'',o.commessa||(S.commessa&&S.commessa.codice)||'',o.area||'',o.azione||'',o.mese||'',_logStr(o.det),_logSess]});
+    _logSaveQ();clearTimeout(_logT);_logT=setTimeout(logFlush,1500);
+  }catch(e){console.warn('[LOG]',e);}
+}
+function _logFindFile(y){
+  if(_logFile[y])return _logFile[y];
+  var name=CFG.LOG_PREFIX+y;
+  _logFile[y]=Drive.find(CFG.FOLDER_ID,name).then(function(f){return f||Drive.findAnywhere(name);}).then(function(f){
+    if(f)return f.id;
+    return Drive.create(name,CFG.FOLDER_ID).then(function(){return Drive.find(CFG.FOLDER_ID,name);}).then(function(f2){return f2.id;}); // se creato in contemporanea vince il più vecchio
+  });
+  _logFile[y].catch(function(){delete _logFile[y];});
+  return _logFile[y];
+}
+function _logTab(d){return pad2(d.getMonth()+1)+'_'+MESI[d.getMonth()];}
+function _logEnsureTab(id,tab){
+  var k=id+'|'+tab;if(_logTabs[k])return _logTabs[k];
+  _logTabs[k]=gcall(SHEETS+'/'+id+'?fields=sheets.properties(title)').then(function(meta){
+    if((meta.sheets||[]).some(function(x){return x.properties.title===tab;}))return;
+    return gcall(SHEETS+'/'+id+':batchUpdate',{method:'POST',body:{requests:[{addSheet:{properties:{title:tab,gridProperties:{frozenRowCount:1}}}}]}})
+      .then(function(){return gcall(SHEETS+'/'+id+'/values/'+encodeURIComponent("'"+tab+"'!A1")+'?valueInputOption=RAW',{method:'PUT',body:{values:[LOG_HDR]}});})
+      .catch(function(e){if(!/already exists|esiste già/i.test(e.message))throw e;});
+  });
+  _logTabs[k].catch(function(){delete _logTabs[k];});
+  return _logTabs[k];
+}
+function logFlush(){
+  if(_logBusy||!_logQ.length||!getToken())return Promise.resolve();
+  _logBusy=true;var batch=_logQ.splice(0,300);_logSaveQ();var groups={},failed=false;
+  batch.forEach(function(e){var d=new Date(e.t),k=d.getFullYear()+'|'+_logTab(d);(groups[k]=groups[k]||{y:d.getFullYear(),tab:_logTab(d),items:[]}).items.push(e);});
+  return Promise.all(Object.keys(groups).map(function(k){
+    var g=groups[k];
+    return _logFindFile(g.y).then(function(id){return _logEnsureTab(id,g.tab).then(function(){
+      return gcall(SHEETS+'/'+id+'/values/'+encodeURIComponent("'"+g.tab+"'!A1")+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',{method:'POST',body:{values:g.items.map(function(e){return e.row;})}});
+    });}).catch(function(err){
+      console.warn('[LOG]',err.message);
+      if(err.status!==403&&err.status!==404){failed=true;_logQ=g.items.concat(_logQ);_logSaveQ();} // senza permessi sul registro: non si ritenta
+    });
+  })).then(function(){_logBusy=false;if(_logQ.length){clearTimeout(_logT);_logT=setTimeout(logFlush,failed?20000:300);}});
+}
+function logRestoreQueue(){try{var q=JSON.parse(sessionStorage.getItem('rendLogQ')||'[]');if(q.length){_logQ=q.concat(_logQ);setTimeout(logFlush,2000);}}catch(e){}}
+document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')logFlush();});
+
+// ═══════════════════════════════════════════════════════════
+//  AVVIO: configurazione → ruolo → scelta commessa
+// ═══════════════════════════════════════════════════════════
+function gate(ico,tit,html){
+  $('loginScreen').style.display='none';$('appShell').style.display='none';$('gate').style.display='flex';
+  $('gateCard').innerHTML='<div class="llogo"><span class="c1">WMS</span> <span class="c2">·</span> <span class="c3">Rendicontazione</span></div>'+
+    '<div class="lchip">📑 Rendiconti mensili per commessa</div>'+
+    (ico?'<div style="font-size:40px;margin-bottom:8px">'+ico+'</div>':'')+(tit?'<div class="state-title" style="margin-bottom:10px">'+esc(tit)+'</div>':'')+(html||'');
+}
+function gateErr(msg){gate('⚠️','Errore',(('<div class="lerr">'+esc(msg)+'</div>')+'<p class="lnote"><button class="ba bghost" onclick="avvia()">↻ Riprova</button></p>'));}
+
+function avvia(){
+  gate('','',spin('Cerco la configurazione del modulo…'));
+  logRestoreQueue();
+  Drive.find(CFG.FOLDER_ID,CFG.CONFIG_NAME).catch(function(){return null;})
+  .then(function(f){return f||Drive.findAnywhere(CFG.CONFIG_NAME);})
+  .then(function(f){
+    if(!f){
+      if(isSuper())return gate('🛠️','Primo avvio','<p class="ldesc">Nella cartella Drive del modulo creo il file <b>'+esc(CFG.CONFIG_NAME)+'</b> (utenti e commesse), registro la commessa <b>'+esc(CFG.COMMESSE_INIZIALI[0].codice)+'</b> e creo il suo database con il listino di partenza.</p><button class="ba bacc" id="btnSetup" onclick="setupIniziale()">🚀 Inizializza modulo</button><div class="lerr" id="setupErr"></div>');
+      return gate('🔒','Modulo non ancora configurato','<p class="ldesc">L\'account <b>'+esc(uEmail)+'</b> non vede la configurazione del modulo. Chiedi all\'amministratore di abilitarti.</p>');
+    }
+    CONF.id=f.id;CONF.cols={};
+    return CONF.ensureSchema(!isSuper()).catch(function(){return CONF.ensureSchema(true);})
+      .then(caricaConf).then(function(){
+        var u=S.conf.UTENTI.filter(function(x){return String(x.email||'').toLowerCase().trim()===uEmail;})[0],ruolo=null;
+        if(isSuper())ruolo='admin';else if(u&&String(u.attivo||'SI').toUpperCase()!=='NO')ruolo=String(u.ruolo||'').toLowerCase()==='admin'?'admin':'operatore';
+        if(!ruolo)return gate('🚫','Accesso negato','<p class="ldesc">L\'account <b>'+esc(uEmail)+'</b> non è abilitato al modulo Rendicontazione. Contatta l\'amministratore.</p>');
+        S.user={email:uEmail,nome:(u&&u.nome)||uName,ruolo:ruolo,isAdmin:ruolo==='admin',isSuper:isSuper(),commesse:(u&&u.commesse)||'*'};
+        logAccesso();
+        sceltaCommessa();
+      });
+  }).catch(function(e){gateErr(/403|404/.test(e.message)?'Non hai accesso alla configurazione del modulo. ['+e.message+']':e.message);});
+}
+function caricaConf(){return CONF.readSheets(['UTENTI','COMMESSE']).then(function(d){S.conf=d;});}
+function logAccesso(){var k='rendAcc_'+uEmail+'_'+new Date().toDateString();try{if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1');}catch(e){}logEvent({area:'Accesso',azione:'Apertura modulo Rendicontazione',commessa:'-',det:'ruolo '+S.user.ruolo});}
+
+function commesseUtente(u){
+  var att=S.conf.COMMESSE.filter(function(c){return String(c.attiva||'SI').toUpperCase()!=='NO';});
+  if(u.isAdmin)return S.conf.COMMESSE;
+  var l=String(u.commesse||'*').split(/[,;\s]+/).map(function(x){return x.trim().toUpperCase();}).filter(Boolean);
+  if(!l.length||l.indexOf('*')>=0)return att;
+  return att.filter(function(c){return l.indexOf(String(c.codice).toUpperCase())>=0;});
+}
+function sceltaCommessa(err){
+  S.commessa=null;DB.id=null;S.dati=null;S.R=null;
+  var lista=commesseUtente(S.user),last=lsG('last_commessa');
+  var h='<p class="ldesc" style="margin-bottom:12px">Ciao <b>'+esc(S.user.nome)+'</b> ('+esc(S.user.ruolo)+'). Scegli la commessa da rendicontare:</p><div class="cgrid">';
+  lista.forEach(function(c){
+    var off=String(c.attiva||'SI').toUpperCase()==='NO';
+    h+='<div class="ccard'+(off?' off':'')+'" onclick="apriCommessa(\''+esc(c.codice)+'\')"><div class="cc">'+esc(c.codice)+(c.codice===last?' <span style="font-size:11px;color:var(--muted)">· ultima</span>':'')+'</div><div class="cn">'+esc(c.nome||'')+(off?' · disattivata':'')+(!c.file_id?' · database da creare':'')+'</div></div>';
+  });
+  h+='</div>';
+  if(!lista.length)h+='<p class="ldesc">Nessuna commessa abilitata per il tuo account.</p>';
+  if(S.user.isAdmin)h+='<div class="newc"><input class="fc" id="ncCod" placeholder="Codice (es. GREENCHEM)" style="width:180px"><input class="fc" id="ncNome" placeholder="Nome commessa" style="width:200px"><button class="ba bghost" onclick="nuovaCommessa()">➕ Nuova commessa</button></div>';
+  if(err)h+='<div class="lerr">'+esc(err)+'</div>';
+  gate('','',h);
+}
+function cambiaCommessa(){caricaConf().then(function(){sceltaCommessa();}).catch(function(e){toast(e.message,'err');});}
+
+function setupIniziale(){
+  var b=$('btnSetup');b.disabled=true;b.textContent='⏳ Inizializzazione…';
+  var c0=CFG.COMMESSE_INIZIALI[0];
+  Drive.find(CFG.FOLDER_ID,CFG.CONFIG_NAME).then(function(f){
+    if(f)throw new Error('Esiste già '+CFG.CONFIG_NAME+' nella cartella: ricarica la pagina.');
+    return CONF.create(CFG.CONFIG_NAME,CFG.FOLDER_ID);
+  }).then(function(){
+    return CONF.append('UTENTI',[{email:uEmail,nome:uName,ruolo:'admin',attivo:'SI',commesse:'*',aggiunto_da:uEmail,aggiunto_il:nowIso()}]);
+  }).then(function(){
+    return CONF.append('COMMESSE',CFG.COMMESSE_INIZIALI.map(function(c){return {codice:c.codice,nome:c.nome,file_id:'',attiva:'SI',creata_da:uEmail,creata_il:nowIso()};}));
+  }).then(caricaConf).then(function(){
+    S.user={email:uEmail,nome:uName,ruolo:'admin',isAdmin:true,isSuper:true,commesse:'*'};
+    return creaDatabase(c0.codice);
+  }).then(function(){
+    logEvent({area:'Configurazione',azione:'Inizializzazione modulo',commessa:'-',det:{cartella:CFG.FOLDER_ID,commesse:CFG.COMMESSE_INIZIALI}});
+    toast('✓ Modulo inizializzato');sceltaCommessa();
+  }).catch(function(e){b.disabled=false;b.textContent='🚀 Inizializza modulo';$('setupErr').textContent=e.message;});
+}
+function nuovaCommessa(){
+  var cod=String($('ncCod').value||'').trim().toUpperCase(),nome=String($('ncNome').value||'').trim();
+  if(!/^[A-Z0-9_-]{2,20}$/.test(cod))return toast('Codice non valido: 2-20 caratteri tra lettere, numeri, _ e -','err');
+  caricaConf().then(function(){
+    if(S.conf.COMMESSE.some(function(c){return String(c.codice).toUpperCase()===cod;}))throw new Error('La commessa '+cod+' esiste già');
+    gate('','',spin('Creo la commessa '+cod+' e il suo database…'));
+    return CONF.append('COMMESSE',[{codice:cod,nome:nome||cod,file_id:'',attiva:'SI',creata_da:uEmail,creata_il:nowIso()}]);
+  }).then(caricaConf).then(function(){return creaDatabase(cod);})
+  .then(function(){logEvent({area:'Commesse',azione:'Nuova commessa',commessa:cod,det:nome});toast('✓ Commessa '+cod+' creata');sceltaCommessa();})
+  .catch(function(e){sceltaCommessa(e.message);});
+}
+// Database della commessa: file DB_RENDICONTO_<CODICE> con listino di partenza e IVA
+function creaDatabase(cod){
+  var nome=CFG.DB_PREFIX+cod,store=makeStore(SCHEMA_DB),esisteva=false;
+  return Drive.find(CFG.FOLDER_ID,nome).then(function(f){
+    if(f){esisteva=true;store.id=f.id;return store.ensureSchema();}
+    return store.create(nome,CFG.FOLDER_ID).then(function(){
+      return store.append('LISTINO',LISTINO_DEFAULT.map(function(r){return Object.assign({},r,{tariffa:cod==='CAPRI'?r.tariffa:0});}));
+    }).then(function(){return store.append('PARAMETRI',[{chiave:'iva',valore:'22',descrizione:'Aliquota IVA % del riepilogo costi'}]);});
+  }).then(function(){
+    var row=S.conf.COMMESSE.filter(function(c){return c.codice===cod;})[0]||{codice:cod};
+    return CONF.upsert('COMMESSE','codice',Object.assign({},row,{file_id:store.id}));
+  }).then(caricaConf).then(function(){
+    logEvent({area:'Commesse',azione:esisteva?'Collegato database esistente':'Creato database',commessa:cod,det:nome});
+    return condividi().catch(function(e){console.warn('Condivisione non completata',e);});
+  });
+}
+// Condivisioni: configurazione e database in lettura agli operatori e in modifica agli admin; registro dell'anno in modifica a tutti
+function condividi(){
+  var utenti=S.conf.UTENTI.filter(function(u){return u.email&&String(u.attivo||'SI').toUpperCase()!=='NO';}),fatti=[],errori=[];
+  function giro(fileId,etichetta,ruoloDi,filtro){
+    return Drive.perms(fileId).then(function(list){
+      return utenti.reduce(function(p,u){
+        var em=String(u.email).toLowerCase().trim();if(em===uEmail||(filtro&&!filtro(u)))return p;
+        var role=ruoloDi(u);
+        return p.then(function(){return Drive.grant(fileId,em,role,list).then(function(r){if(r!=='ok')fatti.push(em+' → '+etichetta+' ('+(role==='writer'?'modifica':'lettura')+')');}).catch(function(e){errori.push(em+' ('+etichetta+'): '+e.message);});});
+      },Promise.resolve());
+    }).catch(function(e){errori.push(etichetta+': '+e.message);});
+  }
+  function isAdm(u){return String(u.ruolo).toLowerCase()==='admin';}
+  var p=giro(CONF.id,'configurazione',function(u){return isAdm(u)?'writer':'reader';});
+  S.conf.COMMESSE.filter(function(c){return c.file_id;}).forEach(function(c){
+    p=p.then(function(){return giro(c.file_id,c.codice,function(u){return isAdm(u)?'writer':'reader';},function(u){
+      return commesseUtente({isAdmin:isAdm(u),commesse:u.commesse}).some(function(x){return x.codice===c.codice;});});});
+  });
+  p=p.then(function(){return _logFindFile(new Date().getFullYear()).then(function(id){return giro(id,'registro attività',function(){return 'writer';});}).catch(function(e){errori.push('registro: '+e.message);});});
+  return p.then(function(){if(fatti.length)logEvent({area:'Configurazione',azione:'Condivisione file',commessa:'-',det:fatti});return {fatti:fatti,errori:errori};});
+}
+
+function apriCommessa(cod){
+  gate('','',spin('Apro la commessa '+cod+'…'));
+  caricaConf().then(function(){
+    var c=S.conf.COMMESSE.filter(function(x){return String(x.codice).toUpperCase()===String(cod).toUpperCase();})[0];
+    if(!c)throw new Error('Commessa '+cod+' non trovata');
+    if(!c.file_id){
+      if(!S.user.isAdmin)throw new Error('Il database della commessa '+cod+' non è ancora stato creato: chiedi a un admin.');
+      return creaDatabase(c.codice).then(function(){return S.conf.COMMESSE.filter(function(x){return x.codice===c.codice;})[0];});
+    }
+    return c;
+  }).then(function(c){
+    S.commessa=c;DB.id=c.file_id;DB.cols={};
+    return DB.ensureSchema(!S.user.isAdmin).catch(function(e){if(e.status===403)return DB.ensureSchema(true);throw e;});
+  }).then(caricaDb).then(function(){
+    lsS('last_commessa',S.commessa.codice);
+    logEvent({area:'Accesso',azione:'Apertura commessa',det:'ruolo '+S.user.ruolo});
+    mostraShell();
+  }).catch(function(e){sceltaCommessa(/403|404/.test(e.message)?'Non hai accesso al database della commessa '+cod+'. Chiedi a un admin di salvare di nuovo gli utenti (condivide i file). ['+e.message+']':e.message);});
+}
+// Legge listino, parametri, rendiconti e i dati di tutti i mesi della commessa (una sola chiamata)
+function caricaDb(){
+  return DB.readSheets(['LISTINO','PARAMETRI','RENDICONTI','DATI_GIACENZA','DATI_VDS','DATI_TRASPORTI']).then(function(d){
+    S.listino=d.LISTINO;S.param=d.PARAMETRI;S.rendiconti=d.RENDICONTI;
+    S.dati={giacenza:d.DATI_GIACENZA,vds:d.DATI_VDS,trasporti:d.DATI_TRASPORTI};
+  });
+}
+function param(k,def){var r=S.param.filter(function(x){return x.chiave===k;})[0];return r&&r.valore!==''?r.valore:def;}
+function rendDi(M){return S.rendiconti.filter(function(r){return r.mese===M;})[0]||null;}
+
+function mostraShell(){
+  $('gate').style.display='none';$('appShell').style.display='flex';
+  $('tCommessa').textContent=S.commessa.codice+(S.commessa.nome&&S.commessa.nome!==S.commessa.codice?' · '+S.commessa.nome:'');
+  $('uName').textContent=S.user.nome||uEmail;
+  var w=$('uavW');w.innerHTML='';
+  if(uPic){var img=document.createElement('img');img.className='uav';img.referrerPolicy='no-referrer';img.src=uPic;img.onerror=function(){w.innerHTML='<div class="uav-fb">'+esc((uName||'?').charAt(0).toUpperCase())+'</div>';};w.appendChild(img);}
+  else w.innerHTML='<div class="uav-fb">'+esc((uName||uEmail||'?').charAt(0).toUpperCase())+'</div>';
+  var b=$('permBadge');b.textContent=S.user.isSuper?'SUPER':S.user.isAdmin?'ADMIN':'OPERATORE';b.className='pbadge'+(S.user.isSuper?' is-super':S.user.isAdmin?' is-admin':'');
+  document.querySelectorAll('.snb.adm').forEach(function(x){x.style.display=S.user.isAdmin?'':'none';});
+  var ultimi=S.rendiconti.map(function(r){return r.mese;}).sort();
+  var M=lsG('mese_'+S.commessa.codice)||ultimi[ultimi.length-1]||meseCorrente();
+  S.imp=null;
+  setMese(M,true);
+  switchSec(S.user.isAdmin||S.sec!=='Imp'?S.sec:'Rend');
+}
+function switchSec(s){
+  if(!S.user)return;
+  if(!S.user.isAdmin&&['Imp','Log','Adm'].indexOf(s)>=0)s='Rend';
+  S.sec=s;
+  document.querySelectorAll('.snb').forEach(function(b){b.classList.toggle('on',b.getAttribute('data-sec')===s);});
+  document.querySelectorAll('.sec').forEach(function(x){x.classList.toggle('on',x.id==='sec'+s);});
+  ({Rend:renderRend,Imp:renderImport,List:renderListino,Sto:renderStorico,Log:renderLog,Adm:renderAdmin})[s]();
+}
+function setMese(M,silenzioso){
+  if(!/^\d{4}-\d{2}$/.test(M||''))return;
+  S.M=M;$('tMese').value=M;lsS('mese_'+S.commessa.codice,M);
+  ricalcola();
+  if(!silenzioso&&S.imp)S.imp=null;
+  if(!silenzioso)switchSec(S.sec);
+}
+
+// ═══════════════════════════════════════════════════════════
+//  CALCOLO DEL MESE SELEZIONATO
+// ═══════════════════════════════════════════════════════════
+function datiMese(M){
+  var o={};TYPES.forEach(function(t){o[t]=(S.dati[t]||[]).filter(function(r){return r.mese===M;});});return o;
+}
+function ricalcola(){
+  var M=S.M,rd=rendDi(M),d=datiMese(M);
+  var haDati=d.giacenza.length||d.vds.length||d.trasporti.length;
+  S.R=rd||haDati?calcola(M,d,S.listino,jsonP(rd&&rd.quantita_manuali,{}),param('iva',22)):null;
+  // mese chiuso: il riepilogo costi resta quello congelato alla chiusura
+  if(S.R&&rd&&rd.stato==='CHIUSO'){
+    var fr=jsonP(rd.righe,null);
+    if(fr&&fr.length){
+      S.R.righe=fr;S.R.totStd=r2(fr.filter(function(r){return r.sezione!=='EXTRA';}).reduce(function(s,r){return s+num(r.valore);},0));
+      S.R.totExtra=r2(fr.filter(function(r){return r.sezione==='EXTRA';}).reduce(function(s,r){return s+num(r.valore);},0));
+      S.R.imponibile=num(rd.imponibile);S.R.ivaVal=num(rd.iva);S.R.totale=num(rd.totale);S.R.aliquota=S.R.imponibile?r2(S.R.ivaVal/S.R.imponibile*100):S.R.aliquota;S.R.congelato=true;
+    }
+  }
+  var st=$('tStato');
+  if(rd){st.style.display='';st.textContent=rd.stato==='CHIUSO'?'🔒 Chiuso':'Bozza';st.className='st '+(rd.stato==='CHIUSO'?'chiuso':'bozza');}else st.style.display='none';
+  $('btnXls').disabled=!S.R;$('btnPrt').disabled=!S.R;
+}
+
+// ═══════════════════════════════════════════════════════════
+//  GRAFICI (SVG/HTML, nessuna libreria esterna)
+// ═══════════════════════════════════════════════════════════
+function niceMax(v){if(v<=0)return 1;var p=Math.pow(10,Math.floor(Math.log10(v))),f=v/p;return (f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*p;}
+// colonne verticali, una serie; items:[{label,value,tip}]
+function colChart(items,opt){
+  opt=opt||{};if(!items.length)return '<div class="muted" style="font-size:12px">Nessun dato</div>';
+  var n=items.length,bw=Math.max(14,Math.min(46,560/n)),gap=Math.max(4,bw*.35),L=44,T=16,H=190,B=n>8?58:26;
+  var W=Math.max(560,L+n*(bw+gap)+gap+8),off=Math.max(0,(W-8-L-n*(bw+gap)-gap)/2),mx=niceMax(Math.max.apply(null,items.map(function(i){return i.value;}))),y=function(v){return T+H-(v/mx)*H;};
+  var s='<svg class="chart" viewBox="0 0 '+W+' '+(T+H+B)+'" role="img" aria-label="'+esc(opt.aria||'grafico')+'">';
+  for(var g=0;g<=4;g++){var v=mx*g/4,yy=y(v);s+='<line class="'+(g?'gr':'ax')+'" x1="'+L+'" x2="'+(W-4)+'" y1="'+yy+'" y2="'+yy+'"/><text x="'+(L-6)+'" y="'+(yy+3)+'" text-anchor="end">'+fN(v,v%1?1:0)+'</text>';}
+  items.forEach(function(it,i){
+    var x=L+off+gap+i*(bw+gap),h=Math.max(0,y(0)-y(it.value)),r=Math.min(4,bw/2,h);
+    var top=y(it.value);
+    s+='<g class="hit" data-tip="'+esc(it.tip||(it.label+': '+fN(it.value)))+'"><rect x="'+(x-gap/2)+'" y="'+T+'" width="'+(bw+gap)+'" height="'+H+'" fill="transparent"/>';
+    if(h>0)s+='<path d="M'+x+','+(T+H)+' V'+(top+r)+' Q'+x+','+top+' '+(x+r)+','+top+' H'+(x+bw-r)+' Q'+(x+bw)+','+top+' '+(x+bw)+','+(top+r)+' V'+(T+H)+' Z" fill="'+(opt.color||'var(--s1)')+'"/>';
+    s+='</g>';
+    if(n<=16)s+='<text x="'+(x+bw/2)+'" y="'+(top-4)+'" text-anchor="middle" style="fill:var(--text)">'+fN(it.value)+'</text>';
+    var lx=x+bw/2,ly=T+H+12;
+    s+=n>8?'<text x="'+lx+'" y="'+ly+'" text-anchor="end" transform="rotate(-40 '+lx+' '+ly+')">'+esc(it.label)+'</text>':'<text x="'+lx+'" y="'+(ly+2)+'" text-anchor="middle">'+esc(it.label)+'</text>';
+  });
+  return s+'</svg>';
+}
+// ciambella + legenda; items:[{label,value,color}]
+function donut(items,centro){
+  var tot=items.reduce(function(s,i){return s+i.value;},0),R=70,r=44,cx=90,cy=90,a=-Math.PI/2,s='<svg class="chart" viewBox="0 0 180 180" style="max-width:200px;margin:auto" role="img" aria-label="ripartizione">';
+  if(!tot)s+='<circle cx="'+cx+'" cy="'+cy+'" r="'+(R+r)/2+'" fill="none" stroke="var(--border)" stroke-width="'+(R-r)+'"/>';
+  var vis=items.filter(function(i){return i.value>0;});
+  vis.forEach(function(it){
+    var f=it.value/tot,da=f*2*Math.PI,pad=vis.length>1?0.02:0,a0=a+pad/2,a1=a+da-pad/2;
+    if(f>=0.9999){s+='<g class="hit" data-tip="'+esc(it.label+': '+fN(it.value)+' (100%)')+'"><circle cx="'+cx+'" cy="'+cy+'" r="'+(R+r)/2+'" fill="none" stroke="'+it.color+'" stroke-width="'+(R-r)+'"/></g>';}
+    else{
+      var big=a1-a0>Math.PI?1:0,p=function(rr,an){return (cx+rr*Math.cos(an)).toFixed(2)+','+(cy+rr*Math.sin(an)).toFixed(2);};
+      s+='<path class="hit" data-tip="'+esc(it.label+': '+fN(it.value)+' ('+fN(f*100,1)+'%)')+'" d="M'+p(R,a0)+' A'+R+','+R+' 0 '+big+' 1 '+p(R,a1)+' L'+p(r,a1)+' A'+r+','+r+' 0 '+big+' 0 '+p(r,a0)+' Z" fill="'+it.color+'"/>';
+    }
+    a+=da;
+  });
+  s+='<text x="'+cx+'" y="'+(cy-2)+'" text-anchor="middle" style="font-size:20px;fill:var(--text)">'+fN(tot)+'</text><text x="'+cx+'" y="'+(cy+14)+'" text-anchor="middle">'+esc(centro||'')+'</text></svg>';
+  var lg='<div class="legend">'+items.map(function(it){return '<div class="lgi"><span class="lgs" style="background:'+it.color+'"></span>'+esc(it.label)+'<span class="lgv">'+fN(it.value)+(tot?' · '+fN(it.value/tot*100,1)+'%':'')+'</span></div>';}).join('')+'</div>';
+  return {svg:s,legend:lg};
+}
+var COLORI=['var(--s1)','var(--s2)','var(--s3)'];
+
+// ═══════════════════════════════════════════════════════════
+//  SEZIONE RENDICONTO
+// ═══════════════════════════════════════════════════════════
+function renderRend(){
+  var el=$('secRend'),R=S.R,rd=rendDi(S.M);
+  if(!R){
+    el.innerHTML=stateBox('📭','Nessun dato per '+meseLabel(S.M),'Per questo mese non sono ancora stati importati Giacenza, Verbali di Scarico e Trasporti.',
+      S.user.isAdmin?'<button class="ba bacc" onclick="switchSec(\'Imp\')">📥 Importa i dati del mese</button>':'<div class="muted">Chiedi a un admin di importare i dati.</div>');
+    return;
+  }
+  var K=R.kpi,chiuso=rd&&rd.stato==='CHIUSO',editabile=S.user.isAdmin&&!chiuso;
+  var h='<div id="printHead">Rendiconto '+esc(S.commessa.codice)+' · '+esc(meseLabel(S.M))+'</div>';
+  h+='<div class="head"><div><div class="h1">Rendiconto '+esc(meseLabel(S.M))+'</div><div class="hsub">'+
+    (rd?'Dati importati il '+esc(new Date(rd.importato_il).toLocaleString('it-IT'))+' da '+esc(rd.importato_da)+(rd.file_origine?' · '+esc(rd.file_origine):''):'')+
+    (chiuso?' · chiuso il '+esc(new Date(rd.chiuso_il).toLocaleString('it-IT'))+' da '+esc(rd.chiuso_da):'')+'</div></div>'+
+    '<div class="row noprint" style="margin-left:auto">'+
+    (S.user.isAdmin&&rd?(chiuso?'<button class="ba bghost" onclick="statoMese(\'BOZZA\')">🔓 Riapri mese</button>':'<button class="ba bteal" onclick="statoMese(\'CHIUSO\')">🔒 Chiudi mese</button>'):'')+
+    '</div></div>';
+  var corr=jsonP(rd&&rd.correzioni,null);
+  if(corr&&(corr.fatte||[]).length)h+='<details class="note details noprint"><summary>✔ '+corr.fatte.length+' correzioni confermate all\'import</summary>'+corr.fatte.map(function(c){return '• '+esc(c.titolo)+' ('+esc(c.tipo)+'): '+c.n+' righe';}).join('<br>')+'</details>';
+  if(R.nonClass.length)h+='<div class="note warn">⚠ '+R.nonClass.length+' spedizioni con SteNolo senza voce di listino (valori: '+esc(uniqVals(R.nonClass.map(function(r){return fN(num(r.nolo));})).join(', '))+'): non sono fatturate. Aggiungi la voce nel <a href="#" onclick="switchSec(\'List\');return false" style="color:var(--acc)">Listino</a>.</div>';
+
+  h+='<div class="kpis">'+
+    kpi('Giacenza mensile fatturata',fN(K.giacenza_mensile),'pallet · '+fN(K.pallet_dimora)+' a dimora + '+fN(K.pallet_non_ingressati)+' non ingressati',true)+
+    kpi('Pallet a dimora',fN(K.pallet_dimora),fN(K.colli)+' colli in giacenza')+
+    kpi('Movimentazione IN',fN(K.mov_in),'bancali · '+fN(K.vds_mese)+' VDS del mese')+
+    kpi('Trasporti',fN(K.trasporti),'spedizioni del mese'+(K.trasporti_non_class?' · '+K.trasporti_non_class+' non classificate':''))+
+    kpi('Imponibile',fE(R.imponibile),'IVA '+fN(R.aliquota)+'% '+fE(R.ivaVal)+' · totale '+fE(R.totale))+
+  '</div>';
+
+  h+='<div class="grid2">';
+  // 1
+  var t1=R.perData.map(function(x){return [x.k?fmtD(x.k):'Senza data',x.pallet,x.colli];});
+  h+=panel(1,'Pallet in giacenza per Data di Registrazione','Una riga di giacenza = un pallet',
+    colChart(R.perData.map(function(x){return {label:x.k?fmtD(x.k).slice(0,5):'n.d.',value:x.pallet,tip:(x.k?fmtD(x.k):'Senza data')+'\n'+fN(x.pallet)+' pallet · '+fN(x.colli)+' colli'};}),{aria:'pallet per data di registrazione'})+
+    tabella(['Data registrazione','N. pallet','Qtà disp. (colli)'],t1,['Totale',R.kpi.pallet_dimora,R.kpi.colli],true),'full');
+  // 2
+  var d2=donut(R.perCdc.map(function(x,i){return {label:x.k,value:x.pallet,color:COLORI[i%3]};}),'pallet');
+  h+=panel(2,'Pallet in giacenza per Cdc','Centro di costo',
+    '<div class="split"><div>'+d2.svg+'</div><div>'+d2.legend+'<div style="margin-top:12px">'+tabella(['Cdc','N. pallet','Colli'],R.perCdc.map(function(x){return [x.k,x.pallet,x.colli];}),['Totale',R.kpi.pallet_dimora,R.kpi.colli])+'</div></div></div>');
+  // 5
+  var d5=donut([{label:'Registrata a magazzino',value:R.reg.bancali,color:'var(--s1)'},{label:'Non registrata (non ingressata)',value:R.nonReg.bancali,color:'var(--s2)'}],'bancali');
+  h+=panel(5,'Merce registrata a magazzino','Storico VDS fino al '+fmtD(R.fine)+' · Entrata Merci Collegata',
+    '<div class="split"><div>'+d5.svg+'</div><div>'+d5.legend+'<div style="margin-top:12px">'+tabella(['Stato','N. VDS','Bancali'],[['Registrata',R.reg.vds,R.reg.bancali],['Non registrata',R.nonReg.vds,R.nonReg.bancali]],['Totale',R.reg.vds+R.nonReg.vds,r2(R.reg.bancali+R.nonReg.bancali)])+'</div></div></div>'+
+    (R.nonRegLista.length?'<details class="details" style="margin-top:10px"><summary>VDS non ingressati ('+uniq(R.nonRegLista.map(function(r){return r.docentry;}))+') — entrano nella giacenza mensile</summary><div class="tscroll">'+tabella(['DocEntry','Data','DDT','AWB','Bancali'],R.nonRegLista.map(function(r){return [r.docentry,fmtD(r.create_date),r.ddt,r.awb,num(r.quantita)];}))+'</div></details>':''));
+  // 3
+  var mx3=Math.max.apply(null,R.perDdt.map(function(x){return x.pallet;}).concat([1]));
+  h+=panel(3,'Pallet in giacenza per DDT Fornitore',R.perDdt.length+' DDT · ordinati per pallet decrescenti',
+    '<div class="blist"><div class="bl hd"><span>NrDdtForn</span><span></span><span class="right">Pallet</span><span class="right">Colli</span></div>'+
+    R.perDdt.map(function(x){return '<div class="bl" data-tip="'+esc(x.k+'\n'+fN(x.pallet)+' pallet · '+fN(x.colli)+' colli')+'"><span class="bk">'+esc(x.k)+'</span><span class="bt"><span class="bf" style="display:block;width:'+(x.pallet/mx3*100).toFixed(1)+'%"></span></span><span class="bv">'+fN(x.pallet)+'</span><span class="bc">'+fN(x.colli)+'</span></div>';}).join('')+'</div>');
+  // 4
+  h+=panel(4,'Verbali di Scarico per Data di Ingresso','CreateDate nel mese · N. VDS = DocEntry distinti',
+    colChart(R.vdsGiorni.map(function(x){return {label:fmtD(x.k).slice(0,5),value:x.bancali,tip:fmtD(x.k)+'\n'+fN(x.bancali)+' bancali · '+x.vds+' VDS · '+fN(x.volume,2)+' m³'};}),{color:'var(--s3)',aria:'bancali per data di ingresso'})+
+    tabella(['Data ingresso','N. VDS','Bancali','Volume (m³)'],R.vdsGiorni.map(function(x){return [fmtD(x.k),x.vds,x.bancali,fN(x.volume,2)];}),['Totale',R.kpi.vds_mese,R.kpi.mov_in,fN(R.kpi.volume_mese,2)]));
+  // 6
+  var t6=R.trasporti.map(function(x){return [x.descrizione,fE(x.tariffa),x.n,fE(x.n*x.tariffa)];});
+  var dett=[];R.trasporti.forEach(function(x){x.lista.forEach(function(r){dett.push([r.progressivo,fmtD(r.data_sped),r.localita,fN(num(r.nolo)),x.codice,r.note||r.rif_mitt]);});});
+  R.nonClass.forEach(function(r){dett.push([r.progressivo,fmtD(r.data_sped),r.localita,fN(num(r.nolo)),'⚠ non classificato',r.note||r.rif_mitt]);});
+  h+=panel(6,'Trasporti & Navettamenti','Spedizioni (SteProgressivo) assegnate alla voce in base a SteNolo',
+    tabella(['Voce','Costo unitario','Nr. trasporti','Totale'],t6,['Totale','',R.trasporti.reduce(function(s,x){return s+x.n;},0),fE(R.trasporti.reduce(function(s,x){return s+x.n*x.tariffa;},0))])+
+    (dett.length?'<details class="details" style="margin-top:10px"><summary>Dettaglio spedizioni ('+dett.length+')</summary><div class="tscroll">'+tabella(['SteProgressivo','Data sped.','Località','SteNolo','Voce','Note'],dett)+'</div></details>':'<div class="muted" style="font-size:12px;margin-top:8px">Nessuna spedizione nel mese.</div>'));
+  // 7 riepilogo costi
+  h+=panel(7,'Prospetto riassuntivo fatturazione e costi',chiuso?'Mese chiuso: tariffe e quantità congelate alla chiusura':(editabile?'Le voci manuali (ore extra, DDT, rifasciature, uscite) si inseriscono qui':'Sola consultazione'),
+    riepilogoHtml(R,editabile)+(editabile?'<div class="row noprint" style="justify-content:flex-end;margin-top:12px"><button class="ba bacc" onclick="salvaManuali()">💾 Salva quantità manuali</button></div>':''),'full');
+  h+='</div>';
+  el.innerHTML=h;
+}
+function uniqVals(a){var s={},o=[];a.forEach(function(x){if(!s[x]){s[x]=1;o.push(x);}});return o;}
+function kpi(l,v,s,hero){return '<div class="kpi'+(hero?' hero':'')+'"><div class="kl">'+esc(l)+'</div><div class="kv">'+v+'</div><div class="ks">'+esc(s||'')+'</div></div>';}
+function panel(n,t,d,body,cls){return '<div class="panel '+(cls||'')+'"><div class="ph"><span class="pt"><span class="n">'+n+'.</span>'+esc(t)+'</span><span class="pd">'+esc(d||'')+'</span></div><div class="pb">'+body+'</div></div>';}
+function tabella(hdr,rows,tot,scroll){
+  function cell(v,i,tag){var isN=typeof v==='number';return '<'+tag+(isN||(i>0&&/^[\d.,\s€-]+$/.test(String(v))&&tag==='td')?' class="n"':'')+'>'+(isN?fN(v):esc(v))+'</'+tag+'>';}
+  var h='<table class="tbl"><thead><tr>'+hdr.map(function(x,i){return '<th'+(i?' class="n"':'')+'>'+esc(x)+'</th>';}).join('')+'</tr></thead><tbody>';
+  h+=rows.map(function(r){return '<tr>'+r.map(function(v,i){return cell(v,i,'td');}).join('')+'</tr>';}).join('');
+  if(tot)h+='<tr class="tot">'+tot.map(function(v,i){return cell(v,i,'td');}).join('')+'</tr>';
+  h+='</tbody></table>';
+  return scroll?'<div class="tscroll" style="max-height:320px;margin-top:12px">'+h+'</div>':h;
+}
+function riepilogoHtml(R,editabile){
+  var noteR=jsonP((rendDi(S.M)||{}).note_righe,{});
+  var h='<div style="overflow-x:auto"><table class="tbl"><thead><tr><th>Codice</th><th>Voce / servizio</th><th class="n">Quantità</th><th>U.M.</th><th class="n">Prezzo unit.</th><th class="n">Valore</th><th>Note e riferimento operativo</th></tr></thead><tbody>';
+  function riga(r){
+    var man=r.fonte==='MANUALE';
+    var q=editabile&&man?'<input class="fc num sm" type="number" step="any" min="0" data-man="'+esc(r.codice)+'" value="'+(r.qta||0)+'" oninput="anteprimaManuali()">':fN(r.qta);
+    var nt=editabile?'<input class="fc sm" style="width:100%;min-width:200px" data-nota="'+esc(r.codice)+'" value="'+esc(noteR[r.codice]||'')+'" placeholder="'+esc(r.auto)+'">':esc(noteR[r.codice]||r.auto);
+    return '<tr><td class="mono">'+esc(r.codice)+'</td><td>'+esc(r.descrizione)+(man?' <span class="tag info">manuale</span>':'')+'</td><td class="n">'+q+'</td><td>'+esc(r.um)+'</td><td class="n">'+fE(r.tariffa)+'</td><td class="n" data-val="'+esc(r.codice)+'">'+fE(r.valore)+'</td><td style="font-size:11px;color:var(--subtle)">'+nt+'</td></tr>';
+  }
+  R.righe.filter(function(r){return r.sezione!=='EXTRA';}).forEach(function(r){h+=riga(r);});
+  h+='<tr class="sub"><td></td><td colspan="4">Totale servizi standard &amp; trasporti</td><td class="n" id="vStd">'+fE(R.totStd)+'</td><td></td></tr>';
+  R.righe.filter(function(r){return r.sezione==='EXTRA';}).forEach(function(r){h+=riga(r);});
+  h+='<tr class="sub"><td></td><td colspan="4">Totale servizi extra in fattura</td><td class="n" id="vExt">'+fE(R.totExtra)+'</td><td></td></tr>';
+  h+='<tr class="tot"><td></td><td colspan="4">Totale generale imponibile</td><td class="n" id="vImp">'+fE(R.imponibile)+'</td><td></td></tr>';
+  h+='<tr><td></td><td colspan="4">IVA ('+fN(R.aliquota)+'%)</td><td class="n" id="vIva">'+fE(R.ivaVal)+'</td><td></td></tr>';
+  h+='<tr class="grand"><td></td><td colspan="4">Totale complessivo (IVA inclusa)</td><td class="n" id="vTot">'+fE(R.totale)+'</td><td></td></tr>';
+  return h+'</tbody></table></div>';
+}
+function leggiManuali(){var m={};document.querySelectorAll('[data-man]').forEach(function(i){m[i.getAttribute('data-man')]=parseNum(i.value)||0;});return m;}
+function leggiNote(){var m={};document.querySelectorAll('[data-nota]').forEach(function(i){if(i.value.trim())m[i.getAttribute('data-nota')]=i.value.trim();});return m;}
+function anteprimaManuali(){
+  var R=calcola(S.M,datiMese(S.M),S.listino,leggiManuali(),param('iva',22));
+  R.righe.forEach(function(r){var c=document.querySelector('[data-val="'+r.codice+'"]');if(c)c.textContent=fE(r.valore);});
+  $('vStd').textContent=fE(R.totStd);$('vExt').textContent=fE(R.totExtra);$('vImp').textContent=fE(R.imponibile);$('vIva').textContent=fE(R.ivaVal);$('vTot').textContent=fE(R.totale);
+}
+function salvaManuali(){
+  var rd=rendDi(S.M);if(!rd)return toast('Importa prima i dati del mese','err');
+  var man=leggiManuali(),note=leggiNote(),prima=jsonP(rd.quantita_manuali,{});
+  var R=calcola(S.M,datiMese(S.M),S.listino,man,param('iva',22));
+  var nuovo=Object.assign({},rd,snapshot(R),{quantita_manuali:JSON.stringify(man),note_righe:JSON.stringify(note),aggiornato_il:nowIso(),aggiornato_da:uEmail});
+  DB.upsert('RENDICONTI','mese',nuovo).then(function(){
+    Object.assign(rd,nuovo);ricalcola();renderRend();toast('✓ Quantità salvate');
+    var diff=Object.keys(man).filter(function(k){return num(prima[k])!==num(man[k]);}).map(function(k){return k+': '+num(prima[k])+' → '+man[k];});
+    logEvent({area:'Riepilogo costi',azione:'Quantità manuali salvate',mese:S.M,det:diff.length?diff.join('; '):'solo note'});
+  }).catch(function(e){toast('✗ '+e.message,'err');});
+}
+function snapshot(R){
+  return {kpi:JSON.stringify(R.kpi),righe:JSON.stringify(R.righe.map(function(r){return {codice:r.codice,descrizione:r.descrizione,um:r.um,fonte:r.fonte,sezione:r.sezione,qta:r.qta,tariffa:r.tariffa,valore:r.valore,auto:r.auto};})),
+    imponibile:String(R.imponibile),iva:String(R.ivaVal),totale:String(R.totale)};
+}
+function statoMese(stato){
+  var rd=rendDi(S.M);if(!rd)return;
+  var chiudi=stato==='CHIUSO';
+  ask(chiudi?'Chiudi '+meseLabel(S.M):'Riapri '+meseLabel(S.M),chiudi?'Il riepilogo costi viene congelato con tariffe e quantità attuali (le modifiche al listino non lo cambieranno più) e non si potranno reimportare i dati del mese.':'Il mese torna in bozza: il riepilogo verrà ricalcolato con il listino attuale e si potranno reimportare i dati.',chiudi?'🔒 Chiudi mese':'🔓 Riapri').then(function(ok){
+    if(!ok)return;
+    var R=calcola(S.M,datiMese(S.M),S.listino,jsonP(rd.quantita_manuali,{}),param('iva',22));
+    var nuovo=Object.assign({},rd,chiudi?snapshot(R):{},{stato:stato,chiuso_il:chiudi?nowIso():'',chiuso_da:chiudi?uEmail:'',aggiornato_il:nowIso(),aggiornato_da:uEmail});
+    return DB.upsert('RENDICONTI','mese',nuovo).then(function(){Object.assign(rd,nuovo);ricalcola();switchSec(S.sec);toast(chiudi?'🔒 Mese chiuso':'🔓 Mese riaperto');
+      logEvent({area:'Rendiconti',azione:chiudi?'Chiusura mese':'Riapertura mese',mese:S.M,det:chiudi?'imponibile '+R.imponibile:''});});
+  }).catch(function(e){toast('✗ '+e.message,'err');});
+}
+
+// ═══════════════════════════════════════════════════════════
+//  IMPORT: lettura file → riconoscimento fogli → anomalie da confermare → salvataggio
+// ═══════════════════════════════════════════════════════════
+function renderImport(){
+  var el=$('secImp'),rd=rendDi(S.M),imp=S.imp;
+  var h='<div class="steps"><div class="head"><div><div class="h1">Import dati · '+esc(meseLabel(S.M))+'</div><div class="hsub">Il mese di riferimento si cambia in alto. Servono le estrazioni <b>Giacenza</b>, <b>VerbaliDiScarico</b> e <b>Trasporti</b>: un unico Excel con i tre fogli oppure file separati. I fogli si riconoscono dalle colonne, non dal nome.</div></div></div>';
+  if(rd&&rd.stato==='CHIUSO'){el.innerHTML=h+'<div class="note err">🔒 '+esc(meseLabel(S.M))+' è chiuso: per reimportare riaprilo dal Rendiconto.</div></div>';return;}
+  if(rd)h+='<div class="note warn">Per '+esc(meseLabel(S.M))+' esistono già dati importati il '+esc(new Date(rd.importato_il).toLocaleString('it-IT'))+' da '+esc(rd.importato_da)+'. Un nuovo import li sostituisce; le quantità manuali e le note restano.</div>';
+  h+='<div class="drop" id="dropZ" onclick="$(\'fileIn\').click()">📂 Trascina qui i file Excel o <b>clicca per sceglierli</b><div class="muted" style="font-size:11px;margin-top:6px">.xlsx · .xls · .csv — anche più file insieme</div></div>';
+  if(imp){
+    h+='<div class="slots">'+TYPES.map(function(t){
+      var x=imp.fogli[t];
+      if(!x)return '<div class="slot'+(t==='trasporti'?'':' ko')+'"><div class="sn">'+FIELDS[t].label+'</div>'+(t==='trasporti'?'<span class="muted">Non trovato: il mese risulterà senza trasporti.</span>':'Non trovato: serve un foglio con le colonne '+esc(FIELDS[t].cols.filter(function(c){return c[2];}).map(function(c){return c[1][0];}).join(', '))+'.')+'</div>';
+      return '<div class="slot ok"><div class="sn">✓ '+FIELDS[t].label+'</div>'+esc(x.file)+' › <b>'+esc(x.foglio)+'</b><br>'+fN(x.rows.length)+' righe lette</div>';
+    }).join('')+'</div>';
+    if(imp.ignorati.length)h+='<div class="hsub">Fogli ignorati: '+esc(imp.ignorati.join(', '))+'</div>';
+    if(imp.fogli.giacenza&&imp.fogli.vds){
+      h+='<div class="panel"><div class="ph"><span class="pt">Verifica dati e correzioni</span><span class="pd">Le correzioni si applicano solo se le confermi (spunta). Le segnalazioni blu sono solo informative.</span></div><div class="pb" id="impAn">';
+      var tot=0;
+      TYPES.forEach(function(t){
+        var x=imp.fogli[t];if(!x)return;
+        if(!x.an.length)return;
+        h+='<div style="font-family:var(--ffc);font-weight:800;margin:8px 0 6px">'+FIELDS[t].label+'</div>';
+        x.an.forEach(function(a){
+          tot++;
+          var righe='Righe Excel: '+a.righe.slice(0,40).join(', ')+(a.righe.length>40?' … (+'+(a.righe.length-40)+')':'');
+          h+='<div class="an '+a.tipo+'">'+(a.tipo==='fix'?'<label><input type="checkbox" data-an="'+t+'|'+a.id+'" '+(imp.scelte[t][a.id]?'checked':'')+' onchange="sceltaAn(this)">':'<label style="cursor:default"><span style="width:13px"></span>')+
+            '<div><span class="tag '+a.tipo+'">'+(a.tipo==='fix'?'correzione':'info')+'</span><span class="at">'+esc(a.titolo)+' · '+a.n+' righe</span><div>'+esc(a.dettaglio)+'</div><div class="ar">'+esc(righe)+'</div></div></label></div>';
+        });
+      });
+      if(!tot)h+='<div class="muted">Nessuna anomalia rilevata.</div>';
+      h+='</div></div><div class="panel"><div class="ph"><span class="pt">Anteprima con le correzioni scelte</span></div><div class="pb" id="impPrev"></div></div>';
+      h+='<div class="row" style="justify-content:flex-end"><button class="ba bghost" onclick="S.imp=null;renderImport()">✕ Annulla</button><button class="ba bacc" id="btnSalvaImp" onclick="salvaImport()">💾 Conferma e salva '+esc(meseLabel(S.M))+'</button></div>';
+    }
+  }
+  el.innerHTML=h+'</div>';
+  var dz=$('dropZ');
+  dz.ondragover=function(e){e.preventDefault();dz.classList.add('over');};
+  dz.ondragleave=function(){dz.classList.remove('over');};
+  dz.ondrop=function(e){e.preventDefault();dz.classList.remove('over');leggiFile(e.dataTransfer.files);};
+  if(imp&&imp.fogli.giacenza&&imp.fogli.vds)anteprimaImport();
+}
+$('fileIn').addEventListener('change',function(){leggiFile(this.files);this.value='';});
+function leggiFile(files){
+  files=Array.prototype.slice.call(files||[]);if(!files.length)return;
+  $('secImp').querySelector('.drop').innerHTML=spin('Lettura di '+files.length+' file…');
+  var imp={fogli:{},ignorati:[],scelte:{giacenza:{},vds:{},trasporti:{}},mese:S.M};
+  Promise.all(files.map(function(f){return f.arrayBuffer().then(function(buf){return {f:f,wb:XLSX.read(buf,{type:'array',cellDates:false})};});}))
+  .then(function(list){
+    list.forEach(function(x){
+      x.wb.SheetNames.forEach(function(n){
+        var aoa=XLSX.utils.sheet_to_json(x.wb.Sheets[n],{header:1,raw:true,defval:''});
+        var hi=0;while(hi<Math.min(aoa.length,10)&&!detectType(aoa[hi]||[]))hi++; // intestazione anche non in riga 1
+        var t=hi<Math.min(aoa.length,10)?detectType(aoa[hi]):null;
+        if(!t||imp.fogli[t]){imp.ignorati.push(x.f.name+' › '+n+(t?' (doppione '+FIELDS[t].label+')':''));return;}
+        var mp=mapRows(t,aoa.slice(hi));
+        if(hi)mp.rows.forEach(function(r){r._r+=hi;});
+        imp.fogli[t]={file:x.f.name,foglio:n,rows:mp.rows,an:anomalie(t,mp.rows,S.M)};
+        imp.fogli[t].an.forEach(function(a){imp.scelte[t][a.id]=a.def;});
+      });
+    });
+    S.imp=imp;renderImport();
+  }).catch(function(e){toast('✗ Lettura non riuscita: '+e.message,'err');renderImport();});
+}
+function sceltaAn(cb){var p=cb.getAttribute('data-an').split('|');S.imp.scelte[p[0]][p[1]]=cb.checked;anteprimaImport();}
+function datiCorretti(){
+  var o={},fatte=[],info=[];
+  TYPES.forEach(function(t){
+    var x=S.imp.fogli[t];if(!x){o[t]=[];return;}
+    var r=applicaCorrezioni(t,x.rows,x.an,S.imp.scelte[t]);o[t]=r.rows;
+    r.fatte.forEach(function(f){fatte.push({tipo:FIELDS[t].label,titolo:f.titolo,n:f.n});});
+    x.an.filter(function(a){return a.tipo==='info'||!S.imp.scelte[t][a.id];}).forEach(function(a){info.push({tipo:FIELDS[t].label,titolo:a.titolo,n:a.n,stato:a.tipo==='info'?'info':'non applicata'});});
+  });
+  return {dati:o,fatte:fatte,info:info};
+}
+function anteprimaImport(){
+  var dc=datiCorretti(),R=calcola(S.M,dc.dati,S.listino,jsonP((rendDi(S.M)||{}).quantita_manuali,{}),param('iva',22)),K=R.kpi;
+  $('impPrev').innerHTML='<div class="kpis" style="margin:0">'+
+    kpi('Giacenza mensile',fN(K.giacenza_mensile),fN(K.pallet_dimora)+' a dimora + '+fN(K.pallet_non_ingressati)+' non ingressati',true)+
+    kpi('Movimentazione IN',fN(K.mov_in),fN(K.vds_mese)+' VDS del mese')+
+    kpi('Trasporti',fN(K.trasporti),R.trasporti.map(function(x){return x.n+'×'+fN(x.nolo);}).join(' · ')+(K.trasporti_non_class?' · '+K.trasporti_non_class+' non classificati':''))+
+    kpi('Imponibile',fE(R.imponibile),'senza quantità manuali nuove')+'</div>'+
+    '<div class="hsub" style="margin-top:8px">Righe che verranno salvate: Giacenza '+dc.dati.giacenza.length+' · VDS '+dc.dati.vds.length+' · Trasporti '+dc.dati.trasporti.length+'</div>';
+}
+function salvaImport(){
+  var M=S.M,imp=S.imp,rd=rendDi(M);
+  if(!imp||imp.mese!==M)return toast('Il mese è cambiato: ricarica i file','err');
+  var dc=datiCorretti();
+  var msg='Salvo i dati di '+meseLabel(M)+' nel database della commessa '+S.commessa.codice+'.'+(rd?'\nI dati importati in precedenza per questo mese vengono sostituiti.':'')+
+    (dc.fatte.length?'\n\nCorrezioni confermate:\n'+dc.fatte.map(function(f){return '• '+f.tipo+' – '+f.titolo+' ('+f.n+')';}).join('\n'):'\n\nNessuna correzione applicata.');
+  ask('Conferma import',msg,'💾 Salva').then(function(ok){
+    if(!ok)return;
+    var b=$('btnSalvaImp');b.disabled=true;b.textContent='⏳ Salvataggio…';
+    var p=Promise.resolve();
+    TYPES.forEach(function(t){
+      var tab=DATI_TAB[t];
+      p=p.then(function(){return DB.deleteWhere(tab,'mese',M);}).then(function(){return DB.append(tab,dc.dati[t].map(function(r){return Object.assign({mese:M},r);}));});
+    });
+    var R=calcola(M,dc.dati,S.listino,jsonP(rd&&rd.quantita_manuali,{}),param('iva',22));
+    var files=uniqVals(TYPES.filter(function(t){return imp.fogli[t];}).map(function(t){return imp.fogli[t].file;})).join(', ');
+    var riga=Object.assign({mese:M,stato:'BOZZA',quantita_manuali:rd?rd.quantita_manuali:'{}',note_righe:rd?rd.note_righe:'{}',chiuso_il:'',chiuso_da:''},snapshot(R),{
+      importato_il:nowIso(),importato_da:uEmail,file_origine:files,correzioni:JSON.stringify({fatte:dc.fatte,info:dc.info}),aggiornato_il:nowIso(),aggiornato_da:uEmail});
+    return p.then(function(){return DB.upsert('RENDICONTI','mese',riga);}).then(caricaDb).then(function(){
+      logEvent({area:'Import',azione:rd?'Reimport dati mese':'Import dati mese',mese:M,det:{file:files,righe:{giacenza:dc.dati.giacenza.length,vds:dc.dati.vds.length,trasporti:dc.dati.trasporti.length},correzioni:dc.fatte,kpi:R.kpi}});
+      S.imp=null;ricalcola();toast('✓ Dati di '+meseLabel(M)+' salvati');switchSec('Rend');
+    });
+  }).catch(function(e){toast('✗ '+e.message,'err');var b=$('btnSalvaImp');if(b){b.disabled=false;b.textContent='💾 Conferma e salva';}});
+}
+
+// ═══════════════════════════════════════════════════════════
+//  LISTINO (modificabile dagli admin)
+// ═══════════════════════════════════════════════════════════
+var _lst=null;
+function renderListino(){
+  var el=$('secList'),adm=S.user.isAdmin;
+  _lst=S.listino.map(function(r){return Object.assign({},r);}).sort(function(a,b){return num(a.ordine)-num(b.ordine);});
+  var h='<div class="head"><div><div class="h1">Listino · '+esc(S.commessa.codice)+'</div><div class="hsub">Le voci <b>Auto</b> prendono la quantità dai dati importati; per i trasporti la voce si abbina alle spedizioni con lo stesso <b>SteNolo</b>. Le voci <b>Manuale</b> si compilano nel riepilogo costi. I mesi chiusi non cambiano.</div></div></div>';
+  h+='<div class="panel"><div class="pb" style="overflow-x:auto"><table class="tbl" id="lstT"><thead><tr><th>Ord.</th><th>Codice</th><th>Descrizione</th><th>U.M.</th><th class="n">Tariffa €</th><th>Quantità da</th><th>SteNolo</th><th>Sezione</th><th>Attiva</th><th>Note</th>'+(adm?'<th></th>':'')+'</tr></thead><tbody></tbody></table></div></div>';
+  h+='<div class="row" style="margin-top:12px"><span class="muted" style="font-size:12px">IVA %</span><input class="fc num sm" id="lstIva" type="number" step="any" value="'+esc(param('iva',22))+'" '+(adm?'':'disabled')+'>'+
+    (adm?'<button class="ba bghost" onclick="lstAdd()">＋ Voce</button><span style="flex:1"></span><button class="ba bghost" onclick="renderListino()">↺ Annulla modifiche</button><button class="ba bacc" onclick="salvaListino()">💾 Salva listino</button>':'')+'</div>';
+  el.innerHTML=h;lstDraw();
+}
+function lstDraw(){
+  var adm=S.user.isAdmin,tb=$('lstT').querySelector('tbody');
+  function inp(i,k,w,type){return adm?'<input class="fc sm'+(type==='number'?' num':'')+'" style="width:'+w+'px" '+(type?'type="'+type+'" step="any"':'')+' value="'+esc(_lst[i][k])+'" oninput="_lst['+i+'][\''+k+'\']=this.value">':esc(_lst[i][k]);}
+  function sel(i,k,opts){return adm?'<select class="fc sm" onchange="_lst['+i+'][\''+k+'\']=this.value;lstDraw()">'+opts.map(function(o){return '<option value="'+o[0]+'"'+(String(_lst[i][k]||'')===o[0]?' selected':'')+'>'+esc(o[1])+'</option>';}).join('')+'</select>':esc((opts.filter(function(o){return o[0]===_lst[i][k];})[0]||[0,_lst[i][k]])[1]);}
+  tb.innerHTML=_lst.map(function(r,i){
+    return '<tr><td>'+inp(i,'ordine',50,'number')+'</td><td>'+inp(i,'codice',140)+'</td><td>'+inp(i,'descrizione',300)+'</td><td>'+inp(i,'um',70)+'</td><td class="n">'+(adm?inp(i,'tariffa',80,'number'):fE(r.tariffa))+'</td>'+
+      '<td>'+sel(i,'fonte',Object.keys(FONTI).map(function(k){return [k,FONTI[k]];}))+'</td>'+
+      '<td>'+(r.fonte==='TRASPORTO'?inp(i,'nolo',70,'number'):'<span class="muted">—</span>')+'</td>'+
+      '<td>'+sel(i,'sezione',[['STANDARD','Standard'],['EXTRA','Extra']])+'</td>'+
+      '<td>'+(adm?'<input type="checkbox" '+(String(r.attiva||'SI').toUpperCase()!=='NO'?'checked':'')+' onchange="_lst['+i+'].attiva=this.checked?\'SI\':\'NO\'" style="accent-color:var(--acc)">':(String(r.attiva||'SI').toUpperCase()!=='NO'?'✓':'—'))+'</td>'+
+      '<td>'+inp(i,'note',220)+'</td>'+(adm?'<td><button class="ba bghost re" style="padding:4px 8px" onclick="_lst.splice('+i+',1);lstDraw()">🗑</button></td>':'')+'</tr>';
+  }).join('');
+}
+function lstAdd(){_lst.push({codice:'',descrizione:'',um:'',tariffa:0,fonte:'MANUALE',nolo:'',sezione:'STANDARD',ordine:_lst.length+1,attiva:'SI',note:''});lstDraw();}
+function salvaListino(){
+  var rows=_lst.map(function(r){return {codice:String(r.codice||'').trim(),descrizione:String(r.descrizione||'').trim(),um:String(r.um||'').trim(),tariffa:String(parseNum(r.tariffa)||0),fonte:r.fonte||'MANUALE',nolo:r.fonte==='TRASPORTO'?String(parseNum(r.nolo)||''):'',sezione:r.sezione||'STANDARD',ordine:String(parseNum(r.ordine)||0),attiva:r.attiva||'SI',note:String(r.note||'').trim()};});
+  var cod={},err='';
+  rows.forEach(function(r){if(!r.codice)err='Ogni voce deve avere un codice';else if(cod[r.codice])err='Codice ripetuto: '+r.codice;cod[r.codice]=1;if(r.fonte==='TRASPORTO'&&!r.nolo)err='La voce '+r.codice+' è un trasporto: indica lo SteNolo da abbinare';});
+  var nol={};rows.filter(function(r){return r.fonte==='TRASPORTO'&&r.attiva!=='NO';}).forEach(function(r){if(nol[r.nolo])err='Due voci di trasporto attive con lo stesso SteNolo '+r.nolo+': ogni spedizione verrebbe contata due volte';nol[r.nolo]=1;});
+  if(err)return toast(err,'err');
+  var iva=String(parseNum($('lstIva').value)==null?22:parseNum($('lstIva').value));
+  var prima={};S.listino.forEach(function(r){prima[r.codice]=r;});
+  var diff=[];rows.forEach(function(r){var p=prima[r.codice];if(!p)diff.push('+ '+r.codice+' '+r.tariffa+'€');else{['descrizione','tariffa','fonte','nolo','sezione','attiva','um'].forEach(function(k){if(String(p[k]||'')!==String(r[k]||''))diff.push(r.codice+'.'+k+': '+(p[k]||'')+' → '+r[k]);});delete prima[r.codice];}});
+  Object.keys(prima).forEach(function(k){diff.push('− '+k);});
+  if(String(param('iva',22))!==iva)diff.push('IVA: '+param('iva',22)+' → '+iva);
+  DB.writeAll('LISTINO',rows).then(function(){return DB.writeAll('PARAMETRI',S.param.filter(function(p){return p.chiave!=='iva';}).concat([{chiave:'iva',valore:iva,descrizione:'Aliquota IVA % del riepilogo costi'}]));})
+  .then(caricaDb).then(function(){ricalcola();renderListino();toast('✓ Listino salvato');logEvent({area:'Listino',azione:'Listino modificato',det:diff.length?diff:'nessuna differenza'});})
+  .catch(function(e){toast('✗ '+e.message,'err');});
+}
+
+// ═══════════════════════════════════════════════════════════
+//  STORICO RENDICONTI
+// ═══════════════════════════════════════════════════════════
+function renderStorico(){
+  var el=$('secSto'),adm=S.user.isAdmin,lista=S.rendiconti.slice().sort(function(a,b){return a.mese<b.mese?1:-1;});
+  var h='<div class="head"><div><div class="h1">Storico rendiconti · '+esc(S.commessa.codice)+'</div><div class="hsub">I mesi in bozza mostrano i valori al momento dell\'ultimo salvataggio.</div></div></div>';
+  if(!lista.length){el.innerHTML=h+stateBox('🗂️','Nessun rendiconto','Importa i dati di un mese per iniziare.');return;}
+  h+='<div class="panel"><div class="pb" style="overflow-x:auto"><table class="tbl"><thead><tr><th>Mese</th><th>Stato</th><th class="n">Giacenza mens.</th><th class="n">Mov. IN</th><th class="n">Trasporti</th><th class="n">Imponibile</th><th class="n">Totale IVA incl.</th><th>Importato</th><th></th></tr></thead><tbody>';
+  lista.forEach(function(r){
+    var k=jsonP(r.kpi,{});
+    h+='<tr><td><b>'+esc(meseLabel(r.mese))+'</b></td><td><span class="st '+(r.stato==='CHIUSO'?'chiuso':'bozza')+'">'+(r.stato==='CHIUSO'?'Chiuso':'Bozza')+'</span></td><td class="n">'+fN(k.giacenza_mensile)+'</td><td class="n">'+fN(k.mov_in)+'</td><td class="n">'+fN(k.trasporti)+'</td><td class="n">'+fE(r.imponibile)+'</td><td class="n">'+fE(r.totale)+'</td><td style="font-size:11px;color:var(--muted)">'+esc(r.importato_il?new Date(r.importato_il).toLocaleDateString('it-IT'):'')+' · '+esc(r.importato_da)+'</td>'+
+      '<td style="white-space:nowrap"><button class="ba bghost" style="padding:4px 10px" onclick="setMese(\''+r.mese+'\');switchSec(\'Rend\')">Apri</button>'+(adm&&r.stato!=='CHIUSO'?' <button class="ba bghost re" style="padding:4px 10px" onclick="eliminaMese(\''+r.mese+'\')">🗑</button>':'')+'</td></tr>';
+  });
+  el.innerHTML=h+'</tbody></table></div></div>';
+}
+function eliminaMese(M){
+  ask('Elimina '+meseLabel(M),'Vengono cancellati il rendiconto e tutti i dati importati di '+meseLabel(M)+' (Giacenza, VDS, Trasporti). Per confermare scrivi il mese ('+M+').','🗑 Elimina',
+    '<input class="fc" id="cfMese" placeholder="'+M+'" style="width:100%">',function(x){return x.querySelector('#cfMese').value.trim()===M?'':'Scrivi esattamente '+M;})
+  .then(function(ok){
+    if(!ok)return;
+    var p=Promise.resolve();
+    TYPES.forEach(function(t){p=p.then(function(){return DB.deleteWhere(DATI_TAB[t],'mese',M);});});
+    return p.then(function(){return DB.deleteWhere('RENDICONTI','mese',M);}).then(caricaDb).then(function(){
+      ricalcola();renderStorico();toast('✓ '+meseLabel(M)+' eliminato');logEvent({area:'Rendiconti',azione:'Eliminazione mese',mese:M});
+    });
+  }).catch(function(e){toast('✗ '+e.message,'err');});
+}
+
+// ═══════════════════════════════════════════════════════════
+//  LOG (admin)
+// ═══════════════════════════════════════════════════════════
+var _logRows=[];
+function renderLog(){
+  var el=$('secLog'),d=new Date(),v=d.getFullYear()+'-'+pad2(d.getMonth()+1);
+  el.innerHTML='<div class="head"><div><div class="h1">Registro attività</div><div class="hsub">File <b>'+esc(CFG.LOG_PREFIX)+'&lt;anno&gt;</b> nella cartella del modulo, un tab per mese.</div></div></div>'+
+    '<div class="row" style="margin-bottom:12px"><input type="month" class="fc sm" id="logMese" value="'+v+'" onchange="logLoad()">'+
+    '<select class="fc sm" id="logFC" onchange="logRender()"><option value="">Tutte le commesse</option></select>'+
+    '<select class="fc sm" id="logFU" onchange="logRender()"><option value="">Tutti gli utenti</option></select>'+
+    '<input class="fc sm" id="logQ" placeholder="🔍 Cerca…" oninput="logRender()"><span class="muted mono" id="logN" style="font-size:11px"></span></div><div id="logBody"></div>';
+  logLoad();
+}
+function logLoad(){
+  var v=$('logMese').value;if(!v)return;var y=+v.slice(0,4),m=+v.slice(5,7),tab=pad2(m)+'_'+MESI[m-1];
+  $('logBody').innerHTML=spin('Caricamento registro…');
+  logFlush().then(function(){return _logFindFile(y);}).then(function(id){
+    return gcall(SHEETS+'/'+id+'?fields=sheets.properties(title)').then(function(meta){
+      if(!(meta.sheets||[]).some(function(x){return x.properties.title===tab;}))return [];
+      return gcall(SHEETS+'/'+id+'/values/'+encodeURIComponent("'"+tab+"'!A:I")).then(function(r){return r.values||[];});
+    });
+  }).then(function(rows){
+    _logRows=rows.slice(1).filter(function(r){return r&&r[0];}).reverse();
+    function fill(id,idx,lbl){var s=$(id),cur=s.value,set={};_logRows.forEach(function(r){if(r[idx])set[r[idx]]=1;});s.innerHTML='<option value="">'+lbl+'</option>'+Object.keys(set).sort().map(function(x){return '<option'+(x===cur?' selected':'')+'>'+esc(x)+'</option>';}).join('');}
+    fill('logFC',3,'Tutte le commesse');fill('logFU',1,'Tutti gli utenti');logRender();
+  }).catch(function(e){$('logBody').innerHTML=stateBox('⚠️','Registro non disponibile',esc(e.message));});
+}
+function logRender(){
+  var fc=$('logFC').value,fu=$('logFU').value,q=($('logQ').value||'').toLowerCase().trim();
+  var l=_logRows.filter(function(r){return (!fc||r[3]===fc)&&(!fu||r[1]===fu)&&(!q||r.join(' ').toLowerCase().indexOf(q)>=0);});
+  $('logN').textContent=l.length+' / '+_logRows.length+' operazioni';
+  if(!l.length){$('logBody').innerHTML=stateBox('📜','Nessuna operazione');return;}
+  $('logBody').innerHTML='<div class="panel"><div class="pb" style="overflow-x:auto"><table class="tbl"><thead><tr><th>Data/Ora</th><th>Utente</th><th>Commessa</th><th>Area</th><th>Azione</th><th>Mese rif.</th><th>Dettagli</th></tr></thead><tbody>'+
+    l.slice(0,1500).map(function(r){return '<tr><td class="mono" style="white-space:nowrap">'+esc(r[0])+'</td><td title="'+esc(r[1])+'">'+esc(r[2]||r[1])+'</td><td>'+esc(r[3])+'</td><td style="color:var(--acc);font-weight:600">'+esc(r[4])+'</td><td>'+esc(r[5])+'</td><td class="mono">'+esc(r[6])+'</td><td style="font-size:11px;color:var(--subtle);max-width:480px;word-break:break-word">'+esc(r[7])+'</td></tr>';}).join('')+'</tbody></table></div></div>';
+}
+
+// ═══════════════════════════════════════════════════════════
+//  UTENTI & COMMESSE (admin) — stesso schema di Inventario
+// ═══════════════════════════════════════════════════════════
+var _ut=null,_cm=null;
+function renderAdmin(){
+  _ut=S.conf.UTENTI.map(function(u){return Object.assign({},u);});_cm=S.conf.COMMESSE.map(function(c){return Object.assign({},c);});
+  var el=$('secAdm');
+  el.innerHTML='<div class="head"><div><div class="h1">Utenti &amp; Commesse</div><div class="hsub"><b>Operatore</b>: consulta rendiconti, listino e storico ed esporta Excel/PDF. <b>Admin</b>: importa i dati, compila le voci manuali, chiude i mesi, modifica il listino e gestisce utenti e commesse. Al salvataggio il modulo condivide i file (configurazione e database in lettura agli operatori e in modifica agli admin, registro attività in modifica a tutti). Super admin: '+esc(CFG.SUPER_ADMINS.join(', '))+'.</div></div></div>'+
+    '<div class="panel" style="margin-bottom:14px"><div class="ph"><span class="pt">Utenti</span></div><div class="pb" style="overflow-x:auto"><table class="tbl" id="utT"></table>'+
+    '<div class="row" style="margin-top:10px"><input class="fc sm" id="nuEm" placeholder="email@…" style="width:240px"><input class="fc sm" id="nuNo" placeholder="Nome" style="width:180px"><select class="fc sm" id="nuRu"><option value="operatore">Operatore</option><option value="admin">Admin</option></select><button class="ba bghost" onclick="utAdd()">＋ Aggiungi</button><span style="flex:1"></span><button class="ba bacc" id="btnUt" onclick="salvaUtenti()">💾 Salva utenti e condividi file</button></div></div></div>'+
+    '<div class="panel"><div class="ph"><span class="pt">Commesse</span><span class="pd">Le nuove commesse si creano dalla schermata di scelta commessa (pulsante in alto sulla commessa attiva).</span></div><div class="pb"><table class="tbl" id="cmT"></table><div class="row" style="justify-content:flex-end;margin-top:10px"><button class="ba bacc" onclick="salvaCommesse()">💾 Salva commesse</button></div></div></div>'+
+    '<div id="condRes" style="margin-top:12px"></div>';
+  utDraw();cmDraw();
+}
+function listaC(s){s=String(s||'*').trim();if(!s||s==='*')return null;return s.split(/[,;\s]+/).map(function(x){return x.trim().toUpperCase();}).filter(Boolean);}
+function utDraw(){
+  var cods=_cm.map(function(c){return c.codice;});
+  $('utT').innerHTML='<thead><tr><th>Email</th><th>Nome</th><th>Ruolo</th><th>Attivo</th><th>Commesse</th><th></th></tr></thead><tbody>'+_ut.map(function(u,i){
+    var l=listaC(u.commesse),adm=String(u.ruolo).toLowerCase()==='admin';
+    return '<tr><td class="mono">'+esc(u.email)+'</td><td><input class="fc sm" value="'+esc(u.nome)+'" oninput="_ut['+i+'].nome=this.value"></td>'+
+      '<td><select class="fc sm" onchange="_ut['+i+'].ruolo=this.value;utDraw()"><option value="operatore">Operatore</option><option value="admin"'+(adm?' selected':'')+'>Admin</option></select></td>'+
+      '<td><input type="checkbox" style="accent-color:var(--acc)" '+(String(u.attivo||'SI').toUpperCase()!=='NO'?'checked':'')+' onchange="_ut['+i+'].attivo=this.checked?\'SI\':\'NO\'"></td>'+
+      '<td>'+(adm?'<span class="muted">tutte</span>':cods.map(function(c){return '<label style="margin-right:10px;font-size:12px;white-space:nowrap"><input type="checkbox" style="accent-color:var(--acc)" '+(!l||l.indexOf(c)>=0?'checked':'')+' onchange="utComm('+i+',\''+c+'\',this.checked)"> '+esc(c)+'</label>';}).join(''))+'</td>'+
+      '<td><button class="ba bghost re" style="padding:4px 8px" onclick="_ut.splice('+i+',1);utDraw()">🗑</button></td></tr>';
+  }).join('')+'</tbody>';
+}
+function utComm(i,c,on){var cods=_cm.map(function(x){return x.codice;}),l=listaC(_ut[i].commesse)||cods.slice();l=l.filter(function(x){return x!==c;});if(on)l.push(c);_ut[i].commesse=l.length===cods.length?'*':l.join(',');utDraw();}
+function utAdd(){
+  var em=$('nuEm').value.trim().toLowerCase();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em))return toast('Email non valida','err');
+  if(_ut.some(function(u){return String(u.email).toLowerCase()===em;}))return toast('Utente già presente','err');
+  _ut.push({email:em,nome:$('nuNo').value.trim()||em,ruolo:$('nuRu').value,attivo:'SI',commesse:'*',aggiunto_da:uEmail,aggiunto_il:nowIso()});utDraw();
+}
+function salvaUtenti(){
+  if(_ut.some(function(u){return String(u.ruolo)!=='admin'&&String(u.commesse).trim()==='';}))return toast('Ogni operatore deve avere almeno una commessa','err');
+  var prima={};S.conf.UTENTI.forEach(function(u){prima[u.email]=u;});
+  var diff=[];_ut.forEach(function(u){var p=prima[u.email];if(!p)diff.push('+ '+u.email+' ('+u.ruolo+')');else{['nome','ruolo','attivo','commesse'].forEach(function(k){if(String(p[k]||'')!==String(u[k]||''))diff.push(u.email+'.'+k+': '+(p[k]||'')+' → '+u[k]);});delete prima[u.email];}});
+  Object.keys(prima).forEach(function(k){diff.push('− '+k);});
+  var b=$('btnUt');b.disabled=true;b.textContent='⏳ Salvataggio e condivisione…';
+  CONF.writeAll('UTENTI',_ut).then(caricaConf).then(condividi).then(function(r){
+    logEvent({area:'Configurazione',azione:'Utenti salvati',commessa:'-',det:diff});
+    $('condRes').innerHTML='<div class="note'+(r.errori.length?' warn':'')+'">✓ Utenti salvati. '+(r.fatti.length?'Condivisioni: '+esc(r.fatti.join(' · ')):'Condivisioni già a posto.')+(r.errori.length?'<br>⚠ Errori: '+esc(r.errori.join(' · ')):'')+'</div>';
+    renderAdmin();toast('✓ Utenti salvati');
+  }).catch(function(e){toast('✗ '+e.message,'err');b.disabled=false;b.textContent='💾 Salva utenti e condividi file';});
+}
+function cmDraw(){
+  $('cmT').innerHTML='<thead><tr><th>Codice</th><th>Nome</th><th>Database</th><th>Attiva</th><th>Creata</th></tr></thead><tbody>'+_cm.map(function(c,i){
+    return '<tr><td class="mono"><b>'+esc(c.codice)+'</b></td><td><input class="fc sm" style="width:260px" value="'+esc(c.nome)+'" oninput="_cm['+i+'].nome=this.value"></td><td>'+(c.file_id?'<span style="color:var(--green)">✓ '+esc(CFG.DB_PREFIX+c.codice)+'</span>':'<button class="ba bghost" style="padding:4px 10px" onclick="creaDbDa(\''+c.codice+'\')">Crea database</button>')+'</td>'+
+      '<td><input type="checkbox" style="accent-color:var(--acc)" '+(String(c.attiva||'SI').toUpperCase()!=='NO'?'checked':'')+' onchange="_cm['+i+'].attiva=this.checked?\'SI\':\'NO\'"></td><td style="font-size:11px;color:var(--muted)">'+esc(c.creata_da)+' · '+esc(c.creata_il?new Date(c.creata_il).toLocaleDateString('it-IT'):'')+'</td></tr>';
+  }).join('')+'</tbody>';
+}
+function salvaCommesse(){
+  CONF.writeAll('COMMESSE',_cm).then(caricaConf).then(function(){logEvent({area:'Commesse',azione:'Commesse modificate',commessa:'-',det:_cm.map(function(c){return c.codice+' '+(c.attiva||'SI');})});renderAdmin();toast('✓ Commesse salvate');})
+  .catch(function(e){toast('✗ '+e.message,'err');});
+}
+function creaDbDa(cod){creaDatabase(cod).then(function(){renderAdmin();toast('✓ Database '+cod+' creato');}).catch(function(e){toast('✗ '+e.message,'err');});}
+
+// ═══════════════════════════════════════════════════════════
+//  EXPORT EXCEL e STAMPA
+// ═══════════════════════════════════════════════════════════
+function esportaExcel(){
+  var R=S.R;if(!R)return;
+  var wb=XLSX.utils.book_new(),C=S.commessa.codice,M=S.M;
+  var H={font:{bold:true,color:{rgb:'FFFFFF'}},fill:{fgColor:{rgb:'701A75'}},alignment:{vertical:'center',wrapText:true},border:{bottom:{style:'thin',color:{rgb:'999999'}}}};
+  var TIT={font:{bold:true,sz:14,color:{rgb:'701A75'}}},TOT={font:{bold:true},fill:{fgColor:{rgb:'F3E8FF'}}},EUR='#,##0.00 €',NUM='#,##0.##';
+  function sheet(aoa,styles,widths){var ws=XLSX.utils.aoa_to_sheet(aoa);Object.keys(styles||{}).forEach(function(a){if(ws[a])ws[a].s=styles[a];});if(widths)ws['!cols']=widths.map(function(w){return {wch:w};});return ws;}
+  function addr(r,c){return XLSX.utils.encode_cell({r:r,c:c});}
+  // 1) Riepilogo costi
+  var noteR=jsonP((rendDi(M)||{}).note_righe,{});
+  var a=[['PROSPETTO RIASSUNTIVO FATTURAZIONE E COSTI'],[C+' · '+meseLabel(M)],[],['Codice','Descrizione voce / servizio','Quantità','U.M.','Prezzo unitario (€)','Valore (€)','Note & riferimento operativo']],st={A1:TIT};
+  for(var c=0;c<7;c++)st[addr(3,c)]=H;
+  function push(r){a.push([r.codice,r.descrizione,r.qta,r.um,r.tariffa,r.valore,noteR[r.codice]||r.auto]);var i=a.length-1;st[addr(i,2)]={numFmt:NUM};st[addr(i,4)]={numFmt:EUR};st[addr(i,5)]={numFmt:EUR};}
+  function tot(l,v,s){a.push(['',l,'','','',v,'']);var i=a.length-1;st[addr(i,1)]=s||TOT;st[addr(i,5)]=Object.assign({numFmt:EUR},s||TOT);}
+  R.righe.filter(function(r){return r.sezione!=='EXTRA';}).forEach(push);tot('TOTALE SERVIZI STANDARD & TRASPORTI',R.totStd);
+  R.righe.filter(function(r){return r.sezione==='EXTRA';}).forEach(push);tot('TOTALE SERVIZI EXTRA IN FATTURA',R.totExtra);
+  tot('TOTALE GENERALE IMPONIBILE',R.imponibile);tot('IVA ('+fN(R.aliquota)+'%)',R.ivaVal,{});tot('TOTALE COMPLESSIVO (IVA INCLUSA)',R.totale,{font:{bold:true,color:{rgb:'701A75'}},fill:{fgColor:{rgb:'FAE8FF'}}});
+  XLSX.utils.book_append_sheet(wb,sheet(a,st,[18,58,11,9,17,15,60]),'Riepilogo costi');
+  // 2) Indicatori (sezioni 1-6)
+  var b=[['Indicatori · '+C+' · '+meseLabel(M)],[]],sb={A1:TIT};
+  function blocco(tit,hdr,rows,totRow){b.push([tit]);sb[addr(b.length-1,0)]={font:{bold:true,sz:12}};b.push(hdr);hdr.forEach(function(_,j){sb[addr(b.length-1,j)]=H;});rows.forEach(function(r){b.push(r);});if(totRow){b.push(totRow);totRow.forEach(function(_,j){sb[addr(b.length-1,j)]=TOT;});}b.push([]);}
+  blocco('1. Pallet in giacenza per Data di Registrazione',['Data registrazione','N. pallet','Qtà disponibile (colli)'],R.perData.map(function(x){return [x.k?fmtD(x.k):'Senza data',x.pallet,x.colli];}),['Totale',R.kpi.pallet_dimora,R.kpi.colli]);
+  blocco('2. Pallet in giacenza per Cdc',['Cdc','N. pallet','Qtà disponibile (colli)'],R.perCdc.map(function(x){return [x.k,x.pallet,x.colli];}),['Totale',R.kpi.pallet_dimora,R.kpi.colli]);
+  blocco('3. Pallet in giacenza per DDT Fornitore',['NrDdtForn','N. pallet','Qtà disponibile (colli)'],R.perDdt.map(function(x){return [x.k,x.pallet,x.colli];}),['Totale ('+R.perDdt.length+' DDT)',R.kpi.pallet_dimora,R.kpi.colli]);
+  blocco('4. Verbali di Scarico per Data di Ingresso',['Data ingresso','N. VDS','Totale bancali','Volume totale (m3)'],R.vdsGiorni.map(function(x){return [fmtD(x.k),x.vds,x.bancali,x.volume];}),['Totale',R.kpi.vds_mese,R.kpi.mov_in,R.kpi.volume_mese]);
+  blocco('5. Merce registrata a magazzino (storico al '+fmtD(R.fine)+')',['Stato','N. VDS','Totale bancali'],[['Registrata a magazzino',R.reg.vds,R.reg.bancali],['Non registrata a magazzino',R.nonReg.vds,R.nonReg.bancali]],['Totale',R.reg.vds+R.nonReg.vds,r2(R.reg.bancali+R.nonReg.bancali)]);
+  blocco('6. Trasporti & Navettamenti',['Voce','SteNolo','Costo unitario','Nr. trasporti','Totale'],R.trasporti.map(function(x){return [x.descrizione,x.nolo,x.tariffa,x.n,r2(x.n*x.tariffa)];}).concat(R.nonClass.length?[['Non classificati (SteNolo senza voce)','','',R.nonClass.length,0]]:[]));
+  b.push(['Giacenza mensile fatturata',R.kpi.giacenza_mensile,'= '+R.kpi.pallet_dimora+' a dimora + '+R.kpi.pallet_non_ingressati+' non ingressati']);sb[addr(b.length-1,0)]=TOT;
+  XLSX.utils.book_append_sheet(wb,sheet(b,sb,[48,14,22,18,14]),'Indicatori');
+  // 3) dati del mese (già corretti) con le intestazioni originali
+  var d=datiMese(M);
+  TYPES.forEach(function(t){
+    var cols=FIELDS[t].cols.map(function(c){return c[0];}),hdr=FIELDS[t].cols.map(function(c){return c[1][0];});
+    if(t==='giacenza'){cols.push('uc_dup');hdr.push('UC doppio (non contato)');}
+    var rows=[hdr].concat(d[t].map(function(r){return cols.map(function(k){var c=FIELDS[t].cols.filter(function(x){return x[0]===k;})[0];if(c&&c[3]==='n')return num(r[k]);if(c&&c[3]==='d')return r[k]?fmtD(r[k]):'';return r[k];});})),s={};
+    hdr.forEach(function(_,j){s[addr(0,j)]=H;});
+    var ws=sheet(rows,s,hdr.map(function(x){return Math.max(10,Math.min(28,x.length+4));}));ws['!autofilter']={ref:'A1:'+colL(hdr.length-1)+'1'};
+    XLSX.utils.book_append_sheet(wb,ws,FIELDS[t].label);
+  });
+  // 4) correzioni
+  var corr=jsonP((rendDi(M)||{}).correzioni,{fatte:[],info:[]}),cr=[['Foglio','Correzione / segnalazione','Righe','Esito']];
+  (corr.fatte||[]).forEach(function(f){cr.push([f.tipo,f.titolo,f.n,'applicata']);});(corr.info||[]).forEach(function(f){cr.push([f.tipo,f.titolo,f.n,f.stato]);});
+  var sc={};for(var j=0;j<4;j++)sc[addr(0,j)]=H;
+  XLSX.utils.book_append_sheet(wb,sheet(cr,sc,[18,52,8,14]),'Correzioni');
+  XLSX.writeFile(wb,'Rendiconto_'+C+'_'+M+'.xlsx');
+  logEvent({area:'Export',azione:'Export Excel',mese:M});
+}
+function stampa(){if(S.sec!=='Rend')switchSec('Rend');setTimeout(function(){window.print();},150);logEvent({area:'Export',azione:'Stampa / PDF',mese:S.M});}
+
+</script>
+</body>
+</html>
