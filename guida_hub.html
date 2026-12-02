@@ -307,6 +307,15 @@ kbd{font-family:var(--ffm);background:var(--card);border:1px solid var(--border)
 .nbtn.next.indigo{background:#6366f1;color:#fff}
 .nbtn.next.indigo:hover{background:#4f46e5}
 .complete-title.indigo{color:var(--indigo)}
+/* Rendicontazione (fucsia, come la card nell'Hub) */
+:root{--fuchsia:#d946ef}
+.mod-btn.active-r{color:var(--fuchsia);border-bottom-color:var(--fuchsia)}
+.sb-link.active-r{color:var(--fuchsia);border-left-color:var(--fuchsia);background:rgba(217,70,239,.07)}
+.ch-tag.fuchsia{color:var(--fuchsia)}
+.step-num.fuchsia{color:var(--fuchsia)}
+.nbtn.next.fuchsia{background:#c026d3;color:#fff}
+.nbtn.next.fuchsia:hover{background:#a21caf}
+.complete-title.fuchsia{color:var(--fuchsia)}
 #panel-e .steps{gap:14px}
 #panel-e .step-body code{white-space:nowrap}
 #panel-e .tm-logo,#panel-e .tm-btn{white-space:nowrap}
@@ -343,6 +352,7 @@ kbd{font-family:var(--ffm);background:var(--card);border:1px solid var(--border)
   <button class="mod-btn" id="mbtn-g" onclick="switchModule('g')"><span class="mod-icon">🟢</span>GRN Manager</button>
   <button class="mod-btn" id="mbtn-e" onclick="switchModule('e')"><span class="mod-icon">🚚</span>Fastweb FLM</button>
   <button class="mod-btn" id="mbtn-i" onclick="switchModule('i')"><span class="mod-icon">🔎</span>Inventario ExtraSystem</button>
+  <button class="mod-btn" id="mbtn-r" onclick="switchModule('r')"><span class="mod-icon">📑</span>Rendicontazione</button>
   <div class="gs-wrap"><input class="gs-in" id="gsQ" placeholder="🔎 Cerca nella guida…  ( / )" autocomplete="off" oninput="GS.digita()" onkeydown="GS.tasti(event)" onfocus="if(this.value)GS.digita()"><div class="gs-res" id="gsRes"></div><button class="gs-word" id="gsWord" onclick="GW.esporta()" title="Scarica il modulo aperto come documento Word (.docx) impaginato">⬇ <span>Word</span></button></div>
 </div>
 
@@ -461,6 +471,25 @@ kbd{font-family:var(--ffm);background:var(--card);border:1px solid var(--border)
     <a class="sb-link" onclick="goto('i',9)" id="i-nav-9"><span class="icon">⚙️</span> Admin <span class="num">10</span></a>
     <div class="sb-sect">Supporto</div>
     <a class="sb-link" onclick="goto('i',10)" id="i-nav-10"><span class="icon">❓</span> Domande frequenti <span class="num">11</span></a>
+  </div>
+  <!-- Sidebar Rendicontazione -->
+  <div id="sb-r" style="display:none">
+    <div class="sb-sect">Introduzione</div>
+    <a class="sb-link active-r" onclick="goto('r',0)" id="r-nav-0"><span class="icon">🏠</span> Panoramica <span class="num">1</span></a>
+    <a class="sb-link" onclick="goto('r',1)" id="r-nav-1"><span class="icon">🔑</span> Accesso e commesse <span class="num">2</span></a>
+    <div class="sb-sect">Dati</div>
+    <a class="sb-link" onclick="goto('r',2)" id="r-nav-2"><span class="icon">📥</span> Import dati <span class="num">3</span></a>
+    <a class="sb-link" onclick="goto('r',3)" id="r-nav-3"><span class="icon">🧹</span> Verifica e correzioni <span class="num">4</span></a>
+    <div class="sb-sect">Rendiconto</div>
+    <a class="sb-link" onclick="goto('r',4)" id="r-nav-4"><span class="icon">📊</span> Il Rendiconto <span class="num">5</span></a>
+    <a class="sb-link" onclick="goto('r',5)" id="r-nav-5"><span class="icon">💶</span> Prospetto costi e chiusura <span class="num">6</span></a>
+    <div class="sb-sect">Configurazione</div>
+    <a class="sb-link" onclick="goto('r',6)" id="r-nav-6"><span class="icon">🏷️</span> Listino della commessa <span class="num">7</span></a>
+    <div class="sb-sect">Controllo e Admin</div>
+    <a class="sb-link" onclick="goto('r',7)" id="r-nav-7"><span class="icon">🗂️</span> Storico, export e stampa <span class="num">8</span></a>
+    <a class="sb-link" onclick="goto('r',8)" id="r-nav-8"><span class="icon">⚙️</span> Log, utenti e commesse <span class="num">9</span></a>
+    <div class="sb-sect">Supporto</div>
+    <a class="sb-link" onclick="goto('r',9)" id="r-nav-9"><span class="icon">❓</span> Domande frequenti <span class="num">10</span></a>
   </div>
 </aside>
 
@@ -5334,6 +5363,472 @@ kbd{font-family:var(--ffm);background:var(--card);border:1px solid var(--border)
 
 </div><!-- /panel-i -->
 
+<!-- ════════════════════════════════
+     MODULO RENDICONTAZIONE
+     ════════════════════════════════ -->
+<div class="module-panel" id="panel-r">
+
+<!-- ══ R0: Panoramica ══ -->
+<div class="chapter active" id="r-ch-0">
+  <div class="chapter-header">
+    <div class="ch-tag fuchsia">Introduzione · Passo 1 di 10</div>
+    <h1 class="ch-title">Rendicontazione</h1>
+    <p class="ch-desc"><span style="display:inline-block;font-size:12px;color:var(--muted);border:1px solid var(--border);border-radius:6px;padding:2px 8px;margin-bottom:8px">📅 Guida aggiornata al 02/12/2026</span><br>Rendicontazione è il modulo dell'Hub che prepara il rendiconto mensile di una commessa (oggi Capri, poi le altre): importi le estrazioni <strong>Giacenza</strong>, <strong>VerbaliDiScarico</strong> e <strong>Trasporti</strong> del mese, il modulo calcola indicatori e grafici e compila il prospetto dei costi con il listino della commessa. Sostituisce il file Excel "Estrazione Dati Giacenza e VDS con Grafici". Ogni commessa ha il suo database Google separato, con il suo listino; utenti e commesse sono in un unico file di configurazione nella cartella del modulo su Drive.</p>
+  </div>
+  <div class="steps">
+    <div class="step">
+      <div class="step-header">
+        <span class="step-num fuchsia">1</span>
+        <div>
+          <div class="step-title">Apri il modulo dall'Hub</div>
+          <div class="step-body">Dal menu laterale dell'Hub (☰) clicca <strong>Rendicontazione</strong>, oppure la sua scheda nella home. Il modulo si apre dentro l'Hub e chiede su quale commessa lavorare.</div>
+        </div>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-header">
+        <span class="step-num fuchsia">2</span>
+        <div>
+          <div class="step-title">La barra in alto</div>
+          <div class="step-body">A sinistra la <strong>commessa aperta</strong> e il <strong>mese di riferimento</strong>; a destra export, stampa e il tuo ruolo.</div>
+        </div>
+      </div>
+      <div class="step-detail"><div class="topbar-mock"><span class="tm-logo" style="white-space:nowrap">WMS · <span style="color:var(--fuchsia)">RENDICONTAZIONE</span></span><span class="tm-badge" style="color:var(--fuchsia);border-color:var(--fuchsia);background:rgba(217,70,239,.1)">CAPRI</span><span class="tm-btn">📅 Ottobre 2026</span><span class="tm-badge" style="color:var(--amber);border-color:var(--amber)">BOZZA</span><span class="tm-div"></span><div class="tm-right"><span class="tm-btn">⬇ Excel</span><span class="tm-btn">🖨 Stampa / PDF</span><span class="tm-badge admin">ADMIN</span></div></div><ul class="checklist "><li><span><strong>Commessa</strong> (il riquadro colorato): cliccala per tornare alla scelta della commessa.</span></li><li><span><strong>Mese di riferimento</strong>: tutto il modulo (rendiconto, import, export) lavora sul mese scelto qui. All'apertura propone l'ultimo mese usato su quel browser.</span></li><li><span>Lo <strong>stato del mese</strong> è <strong>Bozza</strong> (modificabile) o <strong>🔒 Chiuso</strong> (congelato); senza dati importati non compare.</span></li><li><span><strong>⬇ Excel</strong> e <strong>🖨 Stampa / PDF</strong> si accendono quando il mese ha dati.</span></li></ul></div>
+    </div>
+    <div class="step">
+      <div class="step-header">
+        <span class="step-num fuchsia">3</span>
+        <div>
+          <div class="step-title">Le schede del modulo</div>
+          <div class="step-body">Ogni scheda corrisponde a una fase del lavoro:</div>
+        </div>
+      </div>
+      <div class="step-detail"><div class="gtbl"><div class="gtbl-head" style="display:flex"><div class="gtbl-th" style="flex:1">Scheda</div><div class="gtbl-th" style="flex:2">A cosa serve</div><div class="gtbl-th" style="flex:1">Chi la vede</div></div><div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">Rendiconto</div><div class="gtbl-cell" style="flex:2">Indicatori, grafici e prospetto costi del mese; voci manuali e chiusura del mese</div><div class="gtbl-cell" style="flex:1">Tutti (modifiche: admin)</div></div><div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">Import dati</div><div class="gtbl-cell" style="flex:2">Caricare le tre estrazioni del mese, verificarle e salvarle</div><div class="gtbl-cell" style="flex:1">Admin</div></div><div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">Listino</div><div class="gtbl-cell" style="flex:2">Codici, voci e tariffe della commessa</div><div class="gtbl-cell" style="flex:1">Tutti (modifiche: admin)</div></div><div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">Storico</div><div class="gtbl-cell" style="flex:2">Tutti i mesi rendicontati con totali e stato</div><div class="gtbl-cell" style="flex:1">Tutti</div></div><div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">Log</div><div class="gtbl-cell" style="flex:2">Registro di tutte le operazioni</div><div class="gtbl-cell" style="flex:1">Admin</div></div><div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">Utenti &amp; Commesse</div><div class="gtbl-cell" style="flex:2">Utenti, ruoli, commesse abilitate e condivisione dei file</div><div class="gtbl-cell" style="flex:1">Admin</div></div></div></div>
+    </div>
+  </div>
+  <div class="infobox info"><span class="ib-icon">ℹ️</span><div class="ib-body">Ogni operazione che scrive dati (import, voci manuali, chiusura, listino, utenti, export) viene registrata nel <strong>Log</strong> con utente, data, commessa e mese.</div></div>
+  <div class="infobox warn"><span class="ib-icon">⚠️</span><div class="ib-body">I database non vanno modificati a mano dal foglio Google: scrive solo il modulo, così ogni modifica resta tracciata. Per correggere i dati di un mese si <strong>reimporta</strong> il mese.</div></div>
+  <div class="nav-btns">
+    <button class="nbtn prev" disabled>← Indietro</button>
+    <button class="nbtn next fuchsia" onclick="goto('r',1)">Accesso e commesse →</button>
+  </div>
+</div>
+
+<!-- ══ R1: Accesso, ruoli e commesse ══ -->
+<div class="chapter" id="r-ch-1">
+  <div class="chapter-header">
+    <div class="ch-tag fuchsia">Introduzione · Passo 2 di 10</div>
+    <h1 class="ch-title">Accesso, Ruoli e Commesse</h1>
+    <p class="ch-desc">L'accesso è quello dell'Hub (come Presenze): non c'è un login separato. Dopo l'ingresso si sceglie la commessa.</p>
+  </div>
+  <div class="steps">
+    <div class="step">
+      <div class="step-header">
+        <span class="step-num fuchsia">1</span>
+        <div>
+          <div class="step-title">Accesso dall'Hub</div>
+          <div class="step-body">Il modulo usa l'account Google con cui sei entrato nell'Hub. Aperto da solo, fuori dall'Hub, mostra <strong>Vai a WMS Hub</strong>. Per aprirlo serve anche il permesso sul modulo <code>rendiconto</code> in <strong>Hub → Gestione Utenti</strong>.</div>
+        </div>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-header">
+        <span class="step-num fuchsia">2</span>
+        <div>
+          <div class="step-title">Scegli la commessa</div>
+          <div class="step-body">Compare l'elenco delle commesse su cui sei abilitato: clicca quella da rendicontare. L'ultima usata è segnata con <em>· ultima</em>.</div>
+        </div>
+      </div>
+      <div class="step-detail">
+        <div class="mockup">
+          <div class="mock-bar"><div class="mock-dot" style="background:#ef4444"></div><div class="mock-dot" style="background:#f59e0b;margin-left:5px"></div><div class="mock-dot" style="background:#10b981;margin-left:5px"></div><div class="mock-url">Rendicontazione</div></div>
+          <div class="mock-body">
+            <div style="text-align:center;font-family:var(--ffc);font-size:22px;font-weight:800;letter-spacing:1.5px"><span style="color:var(--blue)">WMS</span> <span style="color:var(--fuchsia)">Rendicontazione</span></div>
+            <div style="text-align:center;font-size:10px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase;margin:4px 0 14px">Scegli la commessa da rendicontare</div>
+            <div style="max-width:300px;margin:0 auto;display:flex;flex-direction:column;gap:6px">
+              <div style="border:2px solid var(--fuchsia);border-radius:8px;padding:8px 12px;display:flex;justify-content:space-between;background:rgba(217,70,239,.07)"><strong>CAPRI</strong><span style="font-size:10px;color:var(--muted)">Capri srl (Alcott) · ultima</span></div>
+              <div style="border:2px solid var(--border);border-radius:8px;padding:8px 12px;display:flex;justify-content:space-between"><strong>GREENCHEM</strong><span style="font-size:10px;color:var(--muted)">database da creare</span></div>
+            </div>
+          </div>
+        </div>
+        <ul class="checklist "><li><span>Una commessa con <strong>database da creare</strong> è registrata ma non ha ancora il suo file: l'admin lo crea cliccandola; l'operatore non può aprirla.</span></li><li><span>Le commesse <strong>disattivate</strong> le vede solo l'admin.</span></li></ul>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-header">
+        <span class="step-num fuchsia">3</span>
+        <div>
+          <div class="step-title">Ruoli</div>
+          <div class="step-body">Ruolo e commesse di ogni utente si impostano in <strong>Utenti &amp; Commesse</strong>.</div>
+        </div>
+      </div>
+      <div class="step-detail"><ul class="checklist "><li><span><strong>OPERATORE</strong>: solo sulle commesse spuntate per lui. Consulta Rendiconto, Listino e Storico e scarica Excel e PDF; non modifica nulla.</span></li><li><span><strong>ADMIN</strong>: tutto, su tutte le commesse: Import dati, voci manuali, chiusura e riapertura dei mesi, Listino, Log, Utenti &amp; Commesse e creazione di nuove commesse.</span></li><li><span><strong>Super admin</strong> (e il superadmin dell'Hub): sempre admin, anche se non è nell'elenco utenti.</span></li><li><span><strong>Attivo = No</strong> o email non in elenco: compare "Accesso negato".</span></li></ul></div>
+    </div>
+    <div class="step">
+      <div class="step-header">
+        <span class="step-num fuchsia">4</span>
+        <div>
+          <div class="step-title">Nuova commessa (admin)</div>
+          <div class="step-body">In fondo alla scelta commessa scrivi il <strong>codice</strong> (2-20 caratteri: lettere, numeri, _ o -) e il nome, poi <strong>➕ Nuova commessa</strong>. Il modulo crea nella cartella il file <code>DB_RENDICONTO_CODICE</code> e lo condivide con gli utenti abilitati. La nuova commessa nasce <strong>senza listino</strong>: codici e tariffe si inseriscono nel suo Listino (vedi il capitolo Listino).</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="infobox tip"><span class="ib-icon">💡</span><div class="ib-body"><strong>Primo avvio</strong>: la prima volta il super admin vede <strong>🚀 Inizializza modulo</strong>, che crea <code>RENDICONTAZIONE_CONFIG</code>, registra la commessa CAPRI e crea il suo database con il listino di partenza.</div></div>
+  <div class="infobox warn"><span class="ib-icon">⚠️</span><div class="ib-body">Se compare <em>«Non hai accesso al database della commessa…»</em> il file non è ancora condiviso con te: un admin deve salvare di nuovo gli utenti da <strong>Utenti &amp; Commesse</strong> (la condivisione è automatica).</div></div>
+  <div class="nav-btns">
+    <button class="nbtn prev" onclick="goto('r',0)">← Panoramica</button>
+    <button class="nbtn next fuchsia" onclick="goto('r',2)">Import dati →</button>
+  </div>
+</div>
+
+<!-- ══ R2: Import dati ══ -->
+<div class="chapter" id="r-ch-2">
+  <div class="chapter-header">
+    <div class="ch-tag fuchsia">Dati · Passo 3 di 10</div>
+    <h1 class="ch-title">Import Dati del Mese</h1>
+    <p class="ch-desc">L'admin carica le estrazioni del mese di riferimento. Un mese ha sempre un solo set di dati: un nuovo import sostituisce il precedente.</p>
+  </div>
+  <div class="steps">
+    <div class="step">
+      <div class="step-header">
+        <span class="step-num fuchsia">1</span>
+        <div>
+          <div class="step-title">Scegli il mese e apri Import dati</div>
+          <div class="step-body">Imposta in alto il <strong>mese di riferimento</strong> (es. Ottobre 2026), poi apri la scheda <strong>Import dati</strong>. Se il mese è <strong>🔒 Chiuso</strong> l'import è bloccato: prima va riaperto dal Rendiconto.</div>
+        </div>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-header">
+        <span class="step-num fuchsia">2</span>
+        <div>
+          <div class="step-title">Carica i file</div>
+          <div class="step-body">Trascina i file nel riquadro o cliccalo per sceglierli: va bene un unico Excel con i tre fogli oppure tre file separati (.xlsx, .xls, .csv). I fogli si riconoscono <strong>dalle colonne</strong>, non dal nome; gli altri fogli del file (Grafici, Listino…) vengono ignorati e li vedi elencati.</div>
+        </div>
+      </div>
+      <div class="step-detail"><div class="gtbl"><div class="gtbl-head" style="display:flex"><div class="gtbl-th" style="flex:1">Estrazione</div><div class="gtbl-th" style="flex:2">Colonne obbligatorie</div><div class="gtbl-th" style="flex:1">Se manca</div></div><div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">Giacenza</div><div class="gtbl-cell" style="flex:2">Lotto/UCPallet, Qtà Disponibile, Cdc, NrDdtForn, Data Registrazione</div><div class="gtbl-cell" style="flex:1">Non si può salvare</div></div><div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">VerbaliDiScarico</div><div class="gtbl-cell" style="flex:2">DocEntry, CreateDate, Entrata Merci Collegata, Quantità</div><div class="gtbl-cell" style="flex:1">Non si può salvare</div></div><div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">Trasporti</div><div class="gtbl-cell" style="flex:2">SteProgressivo, SteDataSpedizione, SteNolo</div><div class="gtbl-cell" style="flex:1">Il mese risulta senza trasporti</div></div></div><ul class="checklist "><li><span>Numeri in formato italiano (<code>6.480,00</code>, <code>13,73</code>) e date <code>gg.mm.aa</code>, <code>gg/mm/aaaa</code> o vere date Excel vengono letti correttamente.</span></li><li><span>L'intestazione può anche non essere in riga 1 (il modulo la cerca nelle prime 10 righe).</span></li></ul></div>
+    </div>
+    <div class="step">
+      <div class="step-header">
+        <span class="step-num fuchsia">3</span>
+        <div>
+          <div class="step-title">Verifica, anteprima e salvataggio</div>
+          <div class="step-body">Sotto i file compaiono la <strong>Verifica dati e correzioni</strong> (capitolo seguente) e l'<strong>Anteprima</strong> con giacenza mensile, movimentazione IN, trasporti e imponibile calcolati con le correzioni scelte. Premi <strong>💾 Conferma e salva</strong>: il riepilogo delle correzioni chiede un'ultima conferma, poi i dati vengono scritti nel database della commessa e si apre il Rendiconto.</div>
+        </div>
+      </div>
+      <div class="step-detail"><div class="filters-mock"><span class="fm-btn" style="background:none;border:1px solid var(--border);color:var(--subtle)">✕ Annulla</span><span class="fm-btn" style="background:var(--fuchsia);color:#1a0420">💾 Conferma e salva Ottobre 2026</span></div></div>
+    </div>
+  </div>
+  <div class="infobox info"><span class="ib-icon">ℹ️</span><div class="ib-body"><strong>Reimport</strong>: se il mese ha già dati compare l'avviso con data e autore dell'import precedente. Salvando, i dati del mese vengono sostituiti; le <strong>quantità manuali</strong> e le note del prospetto costi restano.</div></div>
+  <div class="nav-btns">
+    <button class="nbtn prev" onclick="goto('r',1)">← Accesso e commesse</button>
+    <button class="nbtn next fuchsia" onclick="goto('r',3)">Verifica e correzioni →</button>
+  </div>
+</div>
+
+<!-- ══ R3: Verifica e correzioni ══ -->
+<div class="chapter" id="r-ch-3">
+  <div class="chapter-header">
+    <div class="ch-tag fuchsia">Dati · Passo 4 di 10</div>
+    <h1 class="ch-title">Verifica Dati e Correzioni</h1>
+    <p class="ch-desc">Prima di salvare il modulo controlla le estrazioni e propone le correzioni. Nessuna correzione si applica da sola: vale solo se è spuntata.</p>
+  </div>
+  <div class="steps">
+    <div class="step">
+      <div class="step-header">
+        <span class="step-num fuchsia">1</span>
+        <div>
+          <div class="step-title">Correzioni e segnalazioni</div>
+          <div class="step-body">Ogni voce indica quante righe riguarda e i <strong>numeri di riga Excel</strong>, così puoi controllarle nel file. <span class="tag amber">correzione</span> ha la casella da spuntare; <span class="tag blue">info</span> è solo una segnalazione. L'anteprima si aggiorna a ogni spunta.</div>
+        </div>
+      </div>
+      <div class="step-detail"><div class="gtbl"><div class="gtbl-head" style="display:flex"><div class="gtbl-th" style="flex:1">Estrazione</div><div class="gtbl-th" style="flex:2">Correzione proposta</div><div class="gtbl-th" style="flex:1">Spuntata di base</div></div>
+<div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">Tutte</div><div class="gtbl-cell" style="flex:2">Righe vuote: scartate</div><div class="gtbl-cell" style="flex:1">Sì</div></div>
+<div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">Giacenza</div><div class="gtbl-cell" style="flex:2">Registrate dopo la fine del mese (estrazione fatta a mese chiuso): escluse</div><div class="gtbl-cell" style="flex:1">Sì</div></div>
+<div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">Giacenza</div><div class="gtbl-cell" style="flex:2">Stesso Lotto/UCPallet su più righe (pallet misto o doppia registrazione): il pallet conta una volta, i colli restano tutti</div><div class="gtbl-cell" style="flex:1">No</div></div>
+<div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">Giacenza</div><div class="gtbl-cell" style="flex:2">Righe senza Lotto/UCPallet: scartate</div><div class="gtbl-cell" style="flex:1">No</div></div>
+<div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">VerbaliDiScarico</div><div class="gtbl-cell" style="flex:2">VDS annullati (Canceled = Y): esclusi</div><div class="gtbl-cell" style="flex:1">Sì</div></div>
+<div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">VerbaliDiScarico</div><div class="gtbl-cell" style="flex:2">Righe duplicate (stesso DocEntry e LineId): se ne tiene una</div><div class="gtbl-cell" style="flex:1">Sì</div></div>
+<div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">VerbaliDiScarico</div><div class="gtbl-cell" style="flex:2">VDS creati dopo la fine del mese: esclusi</div><div class="gtbl-cell" style="flex:1">Sì</div></div>
+<div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">Trasporti</div><div class="gtbl-cell" style="flex:2">Spedizioni senza data o fuori dal mese: escluse</div><div class="gtbl-cell" style="flex:1">Sì</div></div>
+<div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">Trasporti</div><div class="gtbl-cell" style="flex:2">SteProgressivo ripetuto: contato una volta</div><div class="gtbl-cell" style="flex:1">Sì</div></div></div></div>
+    </div>
+    <div class="step">
+      <div class="step-header">
+        <span class="step-num fuchsia">2</span>
+        <div>
+          <div class="step-title">Segnalazioni informative</div>
+          <div class="step-body">Non cambiano i dati, ma conviene leggerle:</div>
+        </div>
+      </div>
+      <div class="step-detail"><ul class="checklist blue"><li><span><strong>Giacenza</strong>: Qtà non numerica (pallet contato, 0 colli), Data Registrazione mancante (raggruppata come "Senza data"), Stato vuoto.</span></li><li><span><strong>VerbaliDiScarico</strong>: CreateDate mancante (fuori dagli ingressi del mese), Quantità non numerica, Tipo Imballo diverso da Pallet (es. Parcel: la quantità è sommata ai bancali).</span></li><li><span><strong>Trasporti</strong>: SteNolo vuoto o non numerico (la spedizione finisce tra i non classificati).</span></li></ul></div>
+    </div>
+  </div>
+  <div class="infobox info"><span class="ib-icon">ℹ️</span><div class="ib-body">Le correzioni confermate restano salvate con il mese: nel Rendiconto le trovi nel riquadro <strong>✔ correzioni confermate all'import</strong> e nell'Excel nel foglio <strong>Correzioni</strong>.</div></div>
+  <div class="nav-btns">
+    <button class="nbtn prev" onclick="goto('r',2)">← Import dati</button>
+    <button class="nbtn next fuchsia" onclick="goto('r',4)">Il Rendiconto →</button>
+  </div>
+</div>
+
+<!-- ══ R4: Rendiconto ══ -->
+<div class="chapter" id="r-ch-4">
+  <div class="chapter-header">
+    <div class="ch-tag fuchsia">Rendiconto · Passo 5 di 10</div>
+    <h1 class="ch-title">Il Rendiconto del Mese</h1>
+    <p class="ch-desc">La scheda Rendiconto mostra indicatori, grafici e tabelle del mese scelto, calcolati dai dati importati. Passando il mouse su barre e spicchi compare il dettaglio.</p>
+  </div>
+  <div class="steps">
+    <div class="step">
+      <div class="step-header">
+        <span class="step-num fuchsia">1</span>
+        <div>
+          <div class="step-title">Gli indicatori in alto</div>
+          <div class="step-body"><strong>Giacenza mensile fatturata</strong>, <strong>Pallet a dimora</strong> (con i colli), <strong>Movimentazione IN</strong> (bancali e VDS del mese), <strong>Trasporti</strong> e <strong>Imponibile</strong> (con IVA e totale).</div>
+        </div>
+      </div>
+      <div class="step-detail"><div class="infobox tip" style="margin:0"><span class="ib-icon">💡</span><div class="ib-body"><strong>Giacenza mensile</strong> = pallet a dimora (righe della Giacenza) + pallet ancora non ingressati, cioè la <strong>Quantità</strong> dei Verbali di Scarico con <strong>Entrata Merci Collegata</strong> vuota creati entro la fine del mese.</div></div></div>
+    </div>
+    <div class="step">
+      <div class="step-header">
+        <span class="step-num fuchsia">2</span>
+        <div>
+          <div class="step-title">Le sezioni</div>
+          <div class="step-body">Sono le stesse del vecchio foglio Grafici, ma calcolate in automatico:</div>
+        </div>
+      </div>
+      <div class="step-detail"><div class="gtbl"><div class="gtbl-head" style="display:flex"><div class="gtbl-th" style="flex:1">Sezione</div><div class="gtbl-th" style="flex:2">Come si calcola</div></div>
+<div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">1. Per Data Registrazione</div><div class="gtbl-cell" style="flex:2">Una riga di Giacenza = un pallet; pallet e colli (Qtà Disponibile) per Data Registrazione</div></div>
+<div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">2. Per Cdc</div><div class="gtbl-cell" style="flex:2">Pallet e colli per centro di costo (ATSBO, ATSSF…)</div></div>
+<div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">3. Per DDT Fornitore</div><div class="gtbl-cell" style="flex:2">Pallet e colli per NrDdtForn, dal DDT con più pallet</div></div>
+<div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">4. VDS per Data di Ingresso</div><div class="gtbl-cell" style="flex:2">VDS con CreateDate nel mese: N. VDS = DocEntry distinti (un verbale con più righe conta una volta); bancali e volume = somma delle righe. Il totale bancali è la Movimentazione IN</div></div>
+<div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">5. Merce registrata</div><div class="gtbl-cell" style="flex:2">Storico VDS fino a fine mese diviso tra Entrata Merci Collegata compilata (registrata) e vuota (non ingressata). Il dettaglio dei VDS non ingressati è nel riquadro sotto</div></div>
+<div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">6. Trasporti &amp; Navettamenti</div><div class="gtbl-cell" style="flex:2">Spedizioni (SteProgressivo distinti) del mese, assegnate alla voce di listino con lo stesso <strong>SteNolo</strong>; sotto, il dettaglio delle spedizioni</div></div>
+<div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">7. Prospetto costi</div><div class="gtbl-cell" style="flex:2">Quantità × tariffa per ogni voce di listino, totali, IVA e totale complessivo (capitolo seguente)</div></div></div></div>
+    </div>
+  </div>
+  <div class="infobox warn"><span class="ib-icon">⚠️</span><div class="ib-body">Se compare <em>«spedizioni con SteNolo senza voce di listino»</em> quelle spedizioni non sono fatturate: aggiungi nel Listino una voce di trasporto con quello SteNolo, oppure correggi l'estrazione e reimporta.</div></div>
+  <div class="nav-btns">
+    <button class="nbtn prev" onclick="goto('r',3)">← Verifica e correzioni</button>
+    <button class="nbtn next fuchsia" onclick="goto('r',5)">Prospetto costi e chiusura →</button>
+  </div>
+</div>
+
+<!-- ══ R5: Prospetto costi e chiusura ══ -->
+<div class="chapter" id="r-ch-5">
+  <div class="chapter-header">
+    <div class="ch-tag fuchsia">Rendiconto · Passo 6 di 10</div>
+    <h1 class="ch-title">Prospetto Costi e Chiusura del Mese</h1>
+    <p class="ch-desc">La sezione 7 del Rendiconto è il prospetto riassuntivo per la fatturazione. Le voci automatiche si compilano dai dati, quelle manuali le inserisce l'admin.</p>
+  </div>
+  <div class="steps">
+    <div class="step">
+      <div class="step-header">
+        <span class="step-num fuchsia">1</span>
+        <div>
+          <div class="step-title">Voci automatiche e manuali</div>
+          <div class="step-body">Le voci <strong>Auto</strong> (giacenza mensile, movimentazione IN, trasporti) prendono la quantità dai dati; accanto, in grigio, il riferimento operativo (es. <em>26 VDS / 159 bancali del mese</em>). Le voci con l'etichetta <span class="tag blue">manuale</span> (ore extra, emissione DDT, rifasciature, movimentazione OUT…) hanno il campo quantità.</div>
+        </div>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-header">
+        <span class="step-num fuchsia">2</span>
+        <div>
+          <div class="step-title">Inserisci e salva le quantità manuali</div>
+          <div class="step-body">Scrivi le quantità: valori e totali si aggiornano subito. Nella colonna <strong>Note e riferimento operativo</strong> puoi scrivere una nota per ogni voce (es. <em>28 ore: 2 risorse magazzino + 1 ufficio</em>), che esce anche nell'Excel. Premi <strong>💾 Salva quantità manuali</strong>.</div>
+        </div>
+      </div>
+      <div class="step-detail"><div class="filters-mock"><span class="fm-btn" style="background:var(--fuchsia);color:#1a0420">💾 Salva quantità manuali</span></div></div>
+    </div>
+    <div class="step">
+      <div class="step-header">
+        <span class="step-num fuchsia">3</span>
+        <div>
+          <div class="step-title">Chiudi il mese</div>
+          <div class="step-body">Quando il rendiconto è definitivo l'admin preme <strong>🔒 Chiudi mese</strong> (in alto a destra del Rendiconto). Il prospetto viene <strong>congelato</strong> con tariffe e quantità di quel momento: le modifiche future al listino non lo cambiano, e il mese non si può più reimportare né modificare.</div>
+        </div>
+      </div>
+      <div class="step-detail"><ul class="checklist amber"><li><span><strong>🔓 Riapri mese</strong> (admin) lo rimette in bozza: il prospetto torna a usare il listino attuale e si può reimportare.</span></li><li><span>Chiusura e riapertura restano nel Log.</span></li></ul></div>
+    </div>
+  </div>
+  <div class="nav-btns">
+    <button class="nbtn prev" onclick="goto('r',4)">← Il Rendiconto</button>
+    <button class="nbtn next fuchsia" onclick="goto('r',6)">Listino →</button>
+  </div>
+</div>
+
+<!-- ══ R6: Listino ══ -->
+<div class="chapter" id="r-ch-6">
+  <div class="chapter-header">
+    <div class="ch-tag fuchsia">Configurazione · Passo 7 di 10</div>
+    <h1 class="ch-title">Listino della Commessa</h1>
+    <p class="ch-desc">Ogni commessa ha il <strong>suo</strong> listino, salvato nel suo database: codici, voci e tariffe valgono solo per quella commessa. Il prospetto costi è costruito dalle voci attive del listino, nell'ordine indicato.</p>
+  </div>
+  <div class="steps">
+    <div class="step">
+      <div class="step-header">
+        <span class="step-num fuchsia">1</span>
+        <div>
+          <div class="step-title">Le colonne</div>
+          <div class="step-body">L'admin modifica direttamente le righe; l'operatore le vede in sola lettura.</div>
+        </div>
+      </div>
+      <div class="step-detail"><div class="gtbl"><div class="gtbl-head" style="display:flex"><div class="gtbl-th" style="flex:1">Colonna</div><div class="gtbl-th" style="flex:2">Significato</div></div>
+<div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">Ord. · Codice · Descrizione · U.M.</div><div class="gtbl-cell" style="flex:2">Ordine nel prospetto, codice voce (unico nella commessa), descrizione e unità di misura</div></div>
+<div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">Tariffa €</div><div class="gtbl-cell" style="flex:2">Prezzo unitario</div></div>
+<div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">Quantità da</div><div class="gtbl-cell" style="flex:2"><strong>Auto · giacenza mensile</strong>, <strong>Auto · bancali VDS del mese</strong>, <strong>Auto · trasporti per SteNolo</strong> oppure <strong>Manuale</strong></div></div>
+<div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">SteNolo</div><div class="gtbl-cell" style="flex:2">Solo per i trasporti: il valore di SteNolo delle spedizioni da contare in questa voce (es. 165, 220, 270)</div></div>
+<div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">Sezione</div><div class="gtbl-cell" style="flex:2"><strong>Standard</strong> (servizi e trasporti) o <strong>Extra</strong> (servizi extra in fattura): decide in quale subtotale finisce</div></div>
+<div class="gtbl-row"><div class="gtbl-cell mono" style="flex:1">Attiva · Note</div><div class="gtbl-cell" style="flex:2">Le voci non attive non entrano nel prospetto; le note sono il riferimento operativo della voce</div></div></div>
+<ul class="checklist "><li><span>Sotto la tabella: <strong>IVA %</strong> della commessa, <strong>＋ Voce</strong>, <strong>↺ Annulla modifiche</strong> e <strong>💾 Salva listino</strong>.</span></li><li><span>Il salvataggio si blocca se due voci hanno lo stesso codice, se un trasporto non ha SteNolo o se due trasporti attivi hanno lo stesso SteNolo (le spedizioni verrebbero contate due volte).</span></li></ul></div>
+    </div>
+    <div class="step">
+      <div class="step-header">
+        <span class="step-num fuchsia">2</span>
+        <div>
+          <div class="step-title">Commessa nuova: listino vuoto</div>
+          <div class="step-body">Una commessa appena creata non ha voci e il suo prospetto costi resta vuoto. L'admin inserisce le voci con <strong>＋ Voce</strong>, oppure sceglie un'altra commessa e preme <strong>⧉ Copia voci</strong> per partire dalla sua struttura: le voci copiate vanno poi adattate (codici e tariffe della nuova commessa) e salvate con <strong>💾 Salva listino</strong>. Finché non salvi, nulla viene scritto.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="infobox info"><span class="ib-icon">ℹ️</span><div class="ib-body">Una modifica al listino cambia subito il prospetto dei mesi in <strong>bozza</strong>; i mesi <strong>chiusi</strong> restano con le tariffe del momento della chiusura. Nel Log ogni salvataggio riporta le differenze voce per voce.</div></div>
+  <div class="nav-btns">
+    <button class="nbtn prev" onclick="goto('r',5)">← Prospetto costi</button>
+    <button class="nbtn next fuchsia" onclick="goto('r',7)">Storico, export e stampa →</button>
+  </div>
+</div>
+
+<!-- ══ R7: Storico, export e stampa ══ -->
+<div class="chapter" id="r-ch-7">
+  <div class="chapter-header">
+    <div class="ch-tag fuchsia">Controllo · Passo 8 di 10</div>
+    <h1 class="ch-title">Storico, Export e Stampa</h1>
+    <p class="ch-desc">Lo Storico elenca tutti i mesi rendicontati della commessa; da qualsiasi mese si scarica l'Excel o si stampa il PDF.</p>
+  </div>
+  <div class="steps">
+    <div class="step">
+      <div class="step-header">
+        <span class="step-num fuchsia">1</span>
+        <div>
+          <div class="step-title">Storico</div>
+          <div class="step-body">Per ogni mese: stato, giacenza mensile, movimentazione IN, trasporti, imponibile, totale IVA inclusa e chi ha importato. <strong>Apri</strong> porta al Rendiconto di quel mese. L'admin può eliminare un mese in bozza con <strong>🗑</strong>: va scritto il mese (es. <code>2026-10</code>) per confermare, e si cancellano rendiconto e dati importati.</div>
+        </div>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-header">
+        <span class="step-num fuchsia">2</span>
+        <div>
+          <div class="step-title">⬇ Excel</div>
+          <div class="step-body">Scarica <code>Rendiconto_COMMESSA_AAAA-MM.xlsx</code> con questi fogli:</div>
+        </div>
+      </div>
+      <div class="step-detail"><ul class="checklist green"><li><span><strong>Riepilogo costi</strong>: il prospetto con totali, IVA e note.</span></li><li><span><strong>Indicatori</strong>: le tabelle delle sezioni 1-6 e la giacenza mensile.</span></li><li><span><strong>Giacenza</strong>, <strong>VerbaliDiScarico</strong>, <strong>Trasporti</strong>: i dati del mese già corretti, con le intestazioni originali e i filtri.</span></li><li><span><strong>Correzioni</strong>: correzioni applicate e segnalazioni dell'import.</span></li></ul></div>
+    </div>
+    <div class="step">
+      <div class="step-header">
+        <span class="step-num fuchsia">3</span>
+        <div>
+          <div class="step-title">🖨 Stampa / PDF</div>
+          <div class="step-body">Stampa il Rendiconto su sfondo bianco, con grafici e tabelle complete. Per il PDF scegli <strong>Salva come PDF</strong> come stampante.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="nav-btns">
+    <button class="nbtn prev" onclick="goto('r',6)">← Listino</button>
+    <button class="nbtn next fuchsia" onclick="goto('r',8)">Log, utenti e commesse →</button>
+  </div>
+</div>
+
+<!-- ══ R8: Log, Utenti & Commesse ══ -->
+<div class="chapter" id="r-ch-8">
+  <div class="chapter-header">
+    <div class="ch-tag fuchsia">Admin · Passo 9 di 10</div>
+    <h1 class="ch-title">Log, Utenti e Commesse</h1>
+    <p class="ch-desc">Le schede riservate all'admin per controllare le operazioni e gestire chi accede.</p>
+  </div>
+  <div class="steps">
+    <div class="step">
+      <div class="step-header">
+        <span class="step-num fuchsia">1</span>
+        <div>
+          <div class="step-title">Log</div>
+          <div class="step-body">Il registro è il file <code>Log_Rendicontazione_ANNO</code> nella cartella del modulo, un tab per mese (come Presenze). Scegli il mese, filtra per commessa o utente e cerca nel testo. Ogni riga ha data/ora, utente, commessa, area (Import, Riepilogo costi, Listino, Rendiconti, Configurazione…), azione, mese di riferimento e dettagli.</div>
+        </div>
+      </div>
+    </div>
+    <div class="step">
+      <div class="step-header">
+        <span class="step-num fuchsia">2</span>
+        <div>
+          <div class="step-title">Utenti</div>
+          <div class="step-body">Aggiungi un utente con email, nome e ruolo; per gli operatori spunta le commesse su cui possono lavorare (gli admin le vedono tutte). <strong>Attivo</strong> tolto = l'utente non entra. Premi <strong>💾 Salva utenti e condividi file</strong>.</div>
+        </div>
+      </div>
+      <div class="step-detail"><ul class="checklist "><li><span>Il salvataggio condivide i file in automatico: configurazione e database delle commesse <strong>in lettura</strong> agli operatori e <strong>in modifica</strong> agli admin, registro attività in modifica a tutti. Sotto compare l'esito (condivisioni fatte ed eventuali errori).</span></li><li><span>L'utente deve avere anche il modulo <code>rendiconto</code> abilitato nella Gestione Utenti dell'Hub.</span></li></ul></div>
+    </div>
+    <div class="step">
+      <div class="step-header">
+        <span class="step-num fuchsia">3</span>
+        <div>
+          <div class="step-title">Commesse</div>
+          <div class="step-body">Elenco delle commesse con nome, database e stato: puoi cambiare il nome, disattivarle e creare il database di quelle che non lo hanno ancora. Salva con <strong>💾 Salva commesse</strong>. Le nuove commesse si aggiungono dalla schermata di scelta commessa.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="nav-btns">
+    <button class="nbtn prev" onclick="goto('r',7)">← Storico, export e stampa</button>
+    <button class="nbtn next fuchsia" onclick="goto('r',9)">Domande frequenti →</button>
+  </div>
+</div>
+
+<!-- ══ R9: Domande frequenti ══ -->
+<div class="chapter" id="r-ch-9">
+  <div class="chapter-header">
+    <div class="ch-tag fuchsia">Supporto · Passo 10 di 10</div>
+    <h1 class="ch-title">Domande Frequenti</h1>
+    <p class="ch-desc">I casi più comuni e come risolverli.</p>
+  </div>
+  <div class="steps">
+    <div class="step">
+      <div class="step-header">
+        <span class="step-num fuchsia">1</span>
+        <div>
+          <div class="step-title" style="margin-bottom:0">Domande frequenti</div>
+        </div>
+      </div>
+      <div class="step-detail"><div class="gtbl"><div class="gtbl-head" style="display:flex"><div class="gtbl-th" style="flex:1">Domanda</div><div class="gtbl-th" style="flex:1">Risposta</div></div>
+<div class="gtbl-row"><div class="gtbl-cell" style="flex:1">Il Rendiconto dice "Nessun dato per…"</div><div class="gtbl-cell" style="flex:1">Il mese scelto in alto non è ancora stato importato: controlla il mese o importa i dati</div></div>
+<div class="gtbl-row"><div class="gtbl-cell" style="flex:1">All'import un foglio risulta "Non trovato"</div><div class="gtbl-cell" style="flex:1">Mancano colonne obbligatorie o hanno un nome diverso: controlla l'intestazione dell'estrazione (vedi Import dati)</div></div>
+<div class="gtbl-row"><div class="gtbl-cell" style="flex:1">I trasporti risultano 0</div><div class="gtbl-cell" style="flex:1">L'estrazione Trasporti è di un altro mese (vedi la correzione "Spedizioni fuori dal mese") o SteNolo non corrisponde a nessuna voce di listino</div></div>
+<div class="gtbl-row"><div class="gtbl-cell" style="flex:1">Il prospetto costi è vuoto</div><div class="gtbl-cell" style="flex:1">La commessa non ha ancora voci di listino: un admin le inserisce nel Listino</div></div>
+<div class="gtbl-row"><div class="gtbl-cell" style="flex:1">Ho cambiato una tariffa ma il mese non cambia</div><div class="gtbl-cell" style="flex:1">Il mese è chiuso: per ricalcolarlo va riaperto (🔓 Riapri mese)</div></div>
+<div class="gtbl-row"><div class="gtbl-cell" style="flex:1">Non posso importare</div><div class="gtbl-cell" style="flex:1">L'import è solo per gli admin, e il mese non deve essere chiuso</div></div>
+<div class="gtbl-row"><div class="gtbl-cell" style="flex:1">"Accesso negato"</div><div class="gtbl-cell" style="flex:1">La tua email non è tra gli utenti del modulo o è disattivata: chiedi all'admin</div></div>
+<div class="gtbl-row"><div class="gtbl-cell" style="flex:1">"Non hai accesso al database…"</div><div class="gtbl-cell" style="flex:1">Il file non è condiviso con te: l'admin salva di nuovo gli utenti</div></div>
+<div class="gtbl-row"><div class="gtbl-cell" style="flex:1">Compare la barra rossa "Sessione Google scaduta"</div><div class="gtbl-cell" style="flex:1">Premi ↻ Riaccedi: l'Hub si ricarica e rinnova l'accesso</div></div></div></div>
+    </div>
+  <hr class="divider">
+  <div class="complete-screen">
+    <div class="complete-icon">📑</div>
+    <div class="complete-title fuchsia">Guida completata!</div>
+    <p class="complete-sub">Hai visto tutte le funzioni del modulo Rendicontazione. Puoi rileggere qualsiasi sezione dal menu laterale.</p>
+    <div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:20px"><button class="nbtn prev" onclick="goto('r',0)" style="border-radius:8px">↩ Ricomincia dall'inizio</button></div>
+  </div>
+  </div>
+  <div class="nav-btns">
+    <button class="nbtn prev" onclick="goto('r',8)">← Log, utenti e commesse</button>
+    <button class="nbtn next" disabled>Fine ✓</button>
+  </div>
+</div>
+
+</div><!-- /panel-r -->
+
 
 </main>
 </div>
@@ -5345,7 +5840,8 @@ var state = {
   s: { current: 0, total: 9,  visited: new Set([0]) },
   g: { current: 0, total: 8,  visited: new Set([0]) },
   e: { current: 0, total: 21, visited: new Set([0]) },
-  i: { current: 0, total: 11, visited: new Set([0]) }
+  i: { current: 0, total: 11, visited: new Set([0]) },
+  r: { current: 0, total: 10, visited: new Set([0]) }
 };
 var activeModule = 'p';
 
@@ -5361,11 +5857,11 @@ function switchModule(mod) {
   // Mostra nuovo pannello
   document.getElementById('panel-'+mod).classList.add('active');
   document.getElementById('sb-'+mod).style.display = '';
-  var cls = {p:'active-p', s:'active-s', g:'active-g', e:'active-e', i:'active-i'}[mod];
+  var cls = {p:'active-p', s:'active-s', g:'active-g', e:'active-e', i:'active-i', r:'active-r'}[mod];
   document.getElementById('mbtn-'+mod).className = 'mod-btn ' + cls;
 
   // Aggiorna sidebar logo
-  var subs = {p:'📋 Modulo Presenze', s:'📦 Spedizioni AWB', g:'🟢 GRN Manager', e:'🚚 ATS - Fastweb FLM', i:'🔎 Inventario ExtraSystem'};
+  var subs = {p:'📋 Modulo Presenze', s:'📦 Spedizioni AWB', g:'🟢 GRN Manager', e:'🚚 ATS - Fastweb FLM', i:'🔎 Inventario ExtraSystem', r:'📑 Rendicontazione'};
   document.getElementById('sb-sub').textContent = subs[mod];
 
   // Vai alla sezione corrente del modulo
@@ -5393,10 +5889,10 @@ function goto(mod, idx) {
 function updateSidebarActive(mod, idx) {
   // Rimuovi tutti gli active nel modulo
   var navLinks = document.querySelectorAll('#sb-'+mod+' .sb-link');
-  navLinks.forEach(function(el){ el.classList.remove('active', 'active-p', 'active-s', 'active-g', 'active-e', 'active-i'); });
+  navLinks.forEach(function(el){ el.classList.remove('active', 'active-p', 'active-s', 'active-g', 'active-e', 'active-i', 'active-r'); });
   var link = document.getElementById(mod+'-nav-'+idx);
   if (link) {
-    var cls = {p:'active-p', s:'active-s', g:'active-g', e:'active-e', i:'active-i'}[mod];
+    var cls = {p:'active-p', s:'active-s', g:'active-g', e:'active-e', i:'active-i', r:'active-r'}[mod];
     link.classList.add(cls);
   }
 }
@@ -5413,6 +5909,7 @@ updateSidebarActive('p', 0);
 updateProgress('p');
 if (/easyloader/i.test(location.hash)) switchModule('e');
 if (/inventario/i.test(location.hash)) switchModule('i');
+if (/rendicont/i.test(location.hash)) switchModule('r');
 
 // ── RICERCA NELLA GUIDA ─────────────────────────
 // cerca in tutti i moduli (titoli dei capitoli e dei passi, testi, riquadri, tabelle); senza accenti, parole a metà, più parole = tutte
@@ -5426,11 +5923,12 @@ var GS = {
     giacenza: ['magazzino', 'scheda', 'giacenze'], inventario: ['riscontro', 'inventariato', 'scanner'], commessa: ['inwit', 'ntd', 'flm'], bonifica: ['correggi', 'massiva'], magazzino: ['giacenza', 'scaffale', 'ubicazione'],
     chat: ['messaggi', 'messaggio'], online: ['presenze', 'collegati'], password: ['pin', 'accesso'], login: ['accesso', 'account'],
     errore: ['problema', 'avviso', 'non riuscito'], modifica: ['cambia', 'correggi', 'aggiorna'], importa: ['import', 'carica', 'caricamento'],
-    esporta: ['export', 'excel', 'scarica'], excel: ['export', 'xlsx', 'scarica'], riparatore: ['repairer', 'ack'], pending: ['in attesa', 'sospeso']
+    esporta: ['export', 'excel', 'scarica'], excel: ['export', 'xlsx', 'scarica'], riparatore: ['repairer', 'ack'], pending: ['in attesa', 'sospeso'],
+    rendicont: ['fatturazione', 'prospetto', 'listino', 'tariffa'], listino: ['tariffa', 'tariffe', 'prezzo'], verbal: ['vds', 'scarico'], vds: ['verbali di scarico', 'verbale']
   },
   norm: function (s) { return String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/\s+/g, ' ').trim(); },
   testo: function (el) { if (!el) return ''; var c = el.cloneNode(true); c.querySelectorAll('.mockup,.topbar-mock,.nav-btns,script,style').forEach(function (x) { x.remove(); }); c.querySelectorAll('br').forEach(function (x) { x.replaceWith(' '); }); return c.textContent.replace(/\s+/g, ' ').trim(); },
-  modNome: function (m) { var b = document.getElementById('mbtn-' + m); if (!b) return m; var c = b.cloneNode(true); c.querySelectorAll('.mod-icon').forEach(function (x) { x.remove(); }); return ({ e: 'ATS - Fastweb FLM', i: 'Inventario ExtraSystem' })[m] || c.textContent.replace(/\s+/g, ' ').trim(); },
+  modNome: function (m) { var b = document.getElementById('mbtn-' + m); if (!b) return m; var c = b.cloneNode(true); c.querySelectorAll('.mod-icon').forEach(function (x) { x.remove(); }); return ({ e: 'ATS - Fastweb FLM', i: 'Inventario ExtraSystem', r: 'Rendicontazione' })[m] || c.textContent.replace(/\s+/g, ' ').trim(); },
   indicizza: function () {
     var out = [];
     document.querySelectorAll('.module-panel').forEach(function (p) {
