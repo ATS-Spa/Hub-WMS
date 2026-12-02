@@ -406,8 +406,9 @@ function applicaCorrezioni(t,rows,lista,scelte){
   return {rows:out,fatte:fatte};
 }
 
-// ── Listino di partenza (dal prospetto Excel di Capri) ──
-var LISTINO_DEFAULT=[
+// ── Listino iniziale della sola commessa CAPRI (dal prospetto Excel). Le altre commesse partono senza voci:
+//    codici e tariffe appartengono alla commessa e si definiscono nel suo Listino ──
+var LISTINO_CAPRI=[
   {codice:'SME-STO-MON-01',descrizione:'Giacenza Mensile',um:'pallet',tariffa:5,fonte:'GIACENZA_MENSILE',nolo:'',sezione:'STANDARD',note:'Pallet a dimora + pallet nei VDS non ancora ingressati'},
   {codice:'SME-IN-PLT-01',descrizione:'Movimentazione (Inbound)',um:'pallet',tariffa:4,fonte:'MOV_IN',nolo:'',sezione:'STANDARD',note:'Bancali dei Verbali di Scarico del mese'},
   {codice:'SME-OUT-PLT-01',descrizione:'Movimentazione (Outbound)',um:'pallet',tariffa:4,fonte:'MANUALE',nolo:'',sezione:'STANDARD',note:'Gestione merce in uscita'},
@@ -860,7 +861,7 @@ function creaDatabase(cod){
   return Drive.find(CFG.FOLDER_ID,nome).then(function(f){
     if(f){esisteva=true;store.id=f.id;return store.ensureSchema();}
     return store.create(nome,CFG.FOLDER_ID).then(function(){
-      return store.append('LISTINO',LISTINO_DEFAULT.map(function(r){return Object.assign({},r,{tariffa:cod==='CAPRI'?r.tariffa:0});}));
+      if(cod==='CAPRI')return store.append('LISTINO',LISTINO_CAPRI.map(function(r){return Object.assign({},r);}));
     }).then(function(){return store.append('PARAMETRI',[{chiave:'iva',valore:'22',descrizione:'Aliquota IVA % del riepilogo costi'}]);});
   }).then(function(){
     var row=S.conf.COMMESSE.filter(function(c){return c.codice===cod;})[0]||{codice:cod};
@@ -1039,6 +1040,7 @@ function renderRend(){
     '</div></div>';
   var corr=jsonP(rd&&rd.correzioni,null);
   if(corr&&(corr.fatte||[]).length)h+='<details class="note details noprint"><summary>✔ '+corr.fatte.length+' correzioni confermate all\'import</summary>'+corr.fatte.map(function(c){return '• '+esc(c.titolo)+' ('+esc(c.tipo)+'): '+c.n+' righe';}).join('<br>')+'</details>';
+  if(!S.listino.length)h+='<div class="note warn">⚠ La commessa '+esc(S.commessa.codice)+' non ha voci di listino: il riepilogo costi è vuoto. Configuralo nel <a href="#" onclick="switchSec(\'List\');return false" style="color:var(--acc)">Listino</a>.</div>';
   if(R.nonClass.length)h+='<div class="note warn">⚠ '+R.nonClass.length+' spedizioni con SteNolo senza voce di listino (valori: '+esc(uniqVals(R.nonClass.map(function(r){return fN(num(r.nolo));})).join(', '))+'): non sono fatturate. Aggiungi la voce nel <a href="#" onclick="switchSec(\'List\');return false" style="color:var(--acc)">Listino</a>.</div>';
 
   h+='<div class="kpis">'+
@@ -1265,7 +1267,12 @@ var _lst=null;
 function renderListino(){
   var el=$('secList'),adm=S.user.isAdmin;
   _lst=S.listino.map(function(r){return Object.assign({},r);}).sort(function(a,b){return num(a.ordine)-num(b.ordine);});
-  var h='<div class="head"><div><div class="h1">Listino · '+esc(S.commessa.codice)+'</div><div class="hsub">Le voci <b>Auto</b> prendono la quantità dai dati importati; per i trasporti la voce si abbina alle spedizioni con lo stesso <b>SteNolo</b>. Le voci <b>Manuale</b> si compilano nel riepilogo costi. I mesi chiusi non cambiano.</div></div></div>';
+  var h='<div class="head"><div><div class="h1">Listino · '+esc(S.commessa.codice)+'</div><div class="hsub">Codici, voci e tariffe sono di questa commessa e valgono solo per lei. Le voci <b>Auto</b> prendono la quantità dai dati importati; per i trasporti la voce si abbina alle spedizioni con lo stesso <b>SteNolo</b>. Le voci <b>Manuale</b> si compilano nel riepilogo costi. I mesi chiusi non cambiano.</div></div></div>';
+  if(!_lst.length){
+    var altre=S.conf.COMMESSE.filter(function(c){return c.file_id&&c.codice!==S.commessa.codice;});
+    h+='<div class="note warn">La commessa '+esc(S.commessa.codice)+' non ha ancora un listino: il riepilogo costi resta vuoto finché non inserisci le voci.'+
+      (adm?' Aggiungile con <b>＋ Voce</b>'+(altre.length?' oppure parti da quello di un\'altra commessa e poi cambia codici e tariffe: <select class="fc sm" id="lstDa">'+altre.map(function(c){return '<option>'+esc(c.codice)+'</option>';}).join('')+'</select> <button class="ba bghost" onclick="copiaListino()">⧉ Copia voci</button>':'')+'.':' Chiedi a un admin di configurarlo.')+'</div>';
+  }
   h+='<div class="panel"><div class="pb" style="overflow-x:auto"><table class="tbl" id="lstT"><thead><tr><th>Ord.</th><th>Codice</th><th>Descrizione</th><th>U.M.</th><th class="n">Tariffa €</th><th>Quantità da</th><th>SteNolo</th><th>Sezione</th><th>Attiva</th><th>Note</th>'+(adm?'<th></th>':'')+'</tr></thead><tbody></tbody></table></div></div>';
   h+='<div class="row" style="margin-top:12px"><span class="muted" style="font-size:12px">IVA %</span><input class="fc num sm" id="lstIva" type="number" step="any" value="'+esc(param('iva',22))+'" '+(adm?'':'disabled')+'>'+
     (adm?'<button class="ba bghost" onclick="lstAdd()">＋ Voce</button><span style="flex:1"></span><button class="ba bghost" onclick="renderListino()">↺ Annulla modifiche</button><button class="ba bacc" onclick="salvaListino()">💾 Salva listino</button>':'')+'</div>';
@@ -1283,6 +1290,16 @@ function lstDraw(){
       '<td>'+(adm?'<input type="checkbox" '+(String(r.attiva||'SI').toUpperCase()!=='NO'?'checked':'')+' onchange="_lst['+i+'].attiva=this.checked?\'SI\':\'NO\'" style="accent-color:var(--acc)">':(String(r.attiva||'SI').toUpperCase()!=='NO'?'✓':'—'))+'</td>'+
       '<td>'+inp(i,'note',220)+'</td>'+(adm?'<td><button class="ba bghost re" style="padding:4px 8px" onclick="_lst.splice('+i+',1);lstDraw()">🗑</button></td>':'')+'</tr>';
   }).join('');
+}
+// copia le voci del listino di un'altra commessa come base (si salvano solo con "Salva listino")
+function copiaListino(){
+  var cod=$('lstDa').value,c=S.conf.COMMESSE.filter(function(x){return x.codice===cod;})[0];if(!c)return;
+  var st=makeStore({LISTINO:SCHEMA_DB.LISTINO});st.id=c.file_id;
+  st.ensureSchema(true).then(function(){return st.readSheets(['LISTINO']);}).then(function(d){
+    if(!d.LISTINO.length)return toast('Anche '+cod+' non ha voci','warn');
+    _lst=d.LISTINO.map(function(r){var o={};SCHEMA_DB.LISTINO.forEach(function(k){o[k]=r[k];});return o;});
+    lstDraw();toast('Voci copiate da '+cod+': cambia codici e tariffe, poi Salva listino','warn');
+  }).catch(function(e){toast('✗ '+e.message,'err');});
 }
 function lstAdd(){_lst.push({codice:'',descrizione:'',um:'',tariffa:0,fonte:'MANUALE',nolo:'',sezione:'STANDARD',ordine:_lst.length+1,attiva:'SI',note:''});lstDraw();}
 function salvaListino(){
