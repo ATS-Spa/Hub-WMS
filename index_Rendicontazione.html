@@ -1557,7 +1557,7 @@ function renderAdmin(){
     '<div class="row" style="margin-top:10px"><input class="fc sm" id="nuEm" placeholder="email@…" style="width:240px"><input class="fc sm" id="nuNo" placeholder="Nome" style="width:180px"><select class="fc sm" id="nuRu"><option value="operatore">Operatore</option><option value="admin">Admin</option></select><button class="ba bghost" onclick="utAdd()">＋ Aggiungi</button><span style="flex:1"></span><button class="ba bacc" id="btnUt" onclick="salvaUtenti()">💾 Salva utenti e condividi file</button></div></div></div>'+
     '<div class="panel"><div class="ph"><span class="pt">Commesse</span><span class="pd">Le nuove commesse si creano dalla schermata di scelta commessa (pulsante in alto sulla commessa attiva).</span></div><div class="pb"><table class="tbl" id="cmT"></table><div class="row" style="justify-content:flex-end;margin-top:10px"><button class="ba bacc" onclick="salvaCommesse()">💾 Salva commesse</button></div></div></div>'+
     '<div class="panel" style="margin-top:14px"><div class="ph"><span class="pt">Dati anagrafici dell\'emittente (ATS)</span><span class="pd">Uguali per tutte le commesse: escono in alto a sinistra nella prefattura; IBAN, banca e referente sotto il prospetto</span></div><div class="pb">'+
-      campiForm(EM_DEF,confParam,'data-em',true)+'<div class="row" style="justify-content:flex-end;margin-top:10px"><button class="ba bacc" onclick="salvaEmittente()">💾 Salva dati emittente</button></div></div></div>'+
+      campiForm(EM_DEF,confParam,'data-em',true)+'<div class="row" style="margin-top:10px"><span class="muted" style="font-size:12px">I dati del <b>cliente</b> sono diversi per ogni commessa: si inseriscono nel Listino della commessa ('+esc(S.commessa.codice)+').</span><button class="ba bghost" onclick="vaiAnagraficaCliente()">👤 Anagrafica cliente '+esc(S.commessa.codice)+' →</button><span style="flex:1"></span><button class="ba bacc" onclick="salvaEmittente()">💾 Salva dati emittente</button></div></div></div>'+
     '<div id="condRes" style="margin-top:12px"></div>';
   utDraw();cmDraw();
 }
@@ -1596,6 +1596,11 @@ function cmDraw(){
     return '<tr><td class="mono"><b>'+esc(c.codice)+'</b></td><td><input class="fc sm" style="width:260px" value="'+esc(c.nome)+'" oninput="_cm['+i+'].nome=this.value"></td><td>'+(c.file_id?'<span style="color:var(--green)">✓ '+esc(CFG.DB_PREFIX+c.codice)+'</span>':'<button class="ba bghost" style="padding:4px 10px" onclick="creaDbDa(\''+c.codice+'\')">Crea database</button>')+'</td>'+
       '<td><input type="checkbox" style="accent-color:var(--acc)" '+(String(c.attiva||'SI').toUpperCase()!=='NO'?'checked':'')+' onchange="_cm['+i+'].attiva=this.checked?\'SI\':\'NO\'"></td><td style="font-size:11px;color:var(--muted)">'+esc(c.creata_da)+' · '+esc(c.creata_il?new Date(c.creata_il).toLocaleDateString('it-IT'):'')+'</td></tr>';
   }).join('')+'</tbody>';
+}
+// porta al riquadro Anagrafica cliente nel Listino della commessa aperta
+function vaiAnagraficaCliente(){
+  switchSec('List');
+  setTimeout(function(){var c=document.querySelector('[data-par="cli_ragione"]');if(!c)return;var p=c.closest('.panel');p.scrollIntoView({behavior:'smooth',block:'start'});p.style.outline='2px solid var(--acc)';setTimeout(function(){p.style.outline='';},2500);c.focus({preventScroll:true});},80);
 }
 function salvaEmittente(){
   var v={};document.querySelectorAll('[data-em]').forEach(function(x){v[x.getAttribute('data-em')]=x.value.trim();});
