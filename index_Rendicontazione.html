@@ -202,9 +202,9 @@ svg.chart .gr{stroke:rgba(36,48,72,.55)}
 }
 /* ── PREFATTURA / PROFORMA (solo stampa) ── */
 #pfDoc{display:none}
-.pf{--pfc:#1d4ed8;--pfd:#1e3a8a;--pfl:#eff6ff;--pfb:#bfdbfe;font-family:var(--ff);color:#111;background:#fff;font-size:11.5px;line-height:1.45}
+.pf{--pfc:#02244e;--pfd:#02244e;--pfl:#eef1f5;--pfb:#b3bdca;font-family:var(--ff);color:#111;background:#fff;font-size:11.5px;line-height:1.45}
 .pf-top{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;border-bottom:3px solid var(--pfc);padding-bottom:12px;margin-bottom:16px}
-.pf-logo{height:70px;width:auto;object-fit:contain}
+.pf-logo{height:64px;width:auto;max-width:220px;object-fit:contain}
 .pf-logo-fb{font-family:var(--ffc);font-size:30px;font-weight:800;color:#1e3a8a}
 .pf-tit{text-align:right}
 .pf-tit h1{font-family:var(--ffc);font-size:24px;font-weight:800;letter-spacing:1px;color:var(--pfd);margin:0}
@@ -569,21 +569,56 @@ var CFG={
   COMMESSE_INIZIALI:[{codice:'CAPRI',nome:'Capri srl (Alcott)'}],
   FILTRO_BP_DEFAULT:{CAPRI:'CAPRI SRL'},             // filtro Nome BP sui VDS se il parametro della commessa non è ancora salvato
   // logo della prefattura: lo stesso dei DDT di FLM (cartella dell'Hub); se manca, quello del menu dell'Hub
-  LOGO:['LogoNoSfondo.png','https://ats-spa.github.io/Hub-WMS/ATS-Logo.png']
+  LOGO:['ATS-LogoNoSfondp.png','https://raw.githubusercontent.com/ATS-Spa/Hub-WMS/main/ATS-LogoNoSfondp.png','https://ats-spa.github.io/Hub-WMS/ATS-Logo.png'],
+  BLU_ATS:'#02244e'                                    // blu del logo ATS: colore della prefattura se non si legge dal logo
 };
 // Parametri della commessa (foglio PARAMETRI), modificabili dall'admin nel tab Listino
 var PARAM_DEF=[
   {k:'iva',label:'IVA %',desc:'Aliquota IVA % del riepilogo costi',def:'22',num:1},
   {k:'filtro_nome_bp',label:'Filtro Nome BP (VDS)',desc:'Solo i Verbali di Scarico con questo Nome BP entrano nel rendiconto (vuoto = nessun filtro)',def:function(){return CFG.FILTRO_BP_DEFAULT[S.commessa.codice]||'';}},
-  {k:'pf_emittente',label:'Prefattura · emittente',desc:'Intestazione ATS sulla prefattura (una riga per voce: ragione sociale, indirizzo, P.IVA…)',def:'ATS S.p.A.',area:1},
-  {k:'pf_cliente',label:'Prefattura · cliente',desc:'Dati del cliente sulla prefattura',def:function(){return S.commessa.nome||S.commessa.codice;},area:1},
+  // anagrafica del cliente della commessa (prefattura)
+  {k:'cli_ragione',grp:'cli',label:'Ragione sociale',desc:'',def:function(){return S.commessa.nome||S.commessa.codice;}},
+  {k:'cli_indirizzo',grp:'cli',label:'Indirizzo',desc:'Via e numero civico',def:''},
+  {k:'cli_cap',grp:'cli',label:'CAP',desc:'',def:''},
+  {k:'cli_citta',grp:'cli',label:'Città',desc:'',def:''},
+  {k:'cli_prov',grp:'cli',label:'Provincia',desc:'Sigla, es. NA',def:''},
+  {k:'cli_piva',grp:'cli',label:'Partita IVA',desc:'',def:''},
+  {k:'cli_cf',grp:'cli',label:'Codice fiscale',desc:'Se diverso dalla P.IVA',def:''},
+  {k:'cli_sdi',grp:'cli',label:'Codice destinatario SDI',desc:'',def:''},
+  {k:'cli_pec',grp:'cli',label:'PEC',desc:'',def:''},
+  {k:'cli_referente',grp:'cli',label:'Alla c.a. di',desc:'Referente del cliente che valida',def:''},
+  {k:'cli_email',grp:'cli',label:'Email referente',desc:'',def:''},
+  // dati del documento
+  {k:'pf_contratto',grp:'doc',label:'Riferimento contratto / offerta',desc:'Es. Offerta n. 12/2026 del 01/09/2026',def:''},
+  {k:'pf_pagamento',grp:'doc',label:'Condizioni di pagamento',desc:'Es. Bonifico bancario a 30 gg data fattura',def:''},
+  {k:'pf_validazione_gg',grp:'doc',label:'Giorni per la validazione',desc:'Entro quanti giorni il cliente comunica le osservazioni (vuoto = nessun termine)',def:''},
   {k:'pf_colore',label:'Prefattura · colore',desc:'Colore del documento, es. #1D4ED8. Vuoto = il blu viene preso in automatico dal logo ATS',def:''},
   {k:'pf_note',label:'Prefattura · nota',desc:'Nota in fondo alla prefattura',def:'Documento non valido ai fini fiscali: prospetto inviato per verifica e validazione prima dell\'emissione della fattura.',area:1}
 ];
+// dati anagrafici dell'emittente: unici per tutto il modulo (foglio PARAMETRI della configurazione)
+var EM_DEF=[
+  {k:'em_ragione',label:'Ragione sociale',def:'ATS S.p.A.'},{k:'em_indirizzo',label:'Indirizzo sede',desc:'Via e numero civico'},
+  {k:'em_cap',label:'CAP'},{k:'em_citta',label:'Città'},{k:'em_prov',label:'Provincia',desc:'Sigla, es. CE'},
+  {k:'em_piva',label:'Partita IVA'},{k:'em_cf',label:'Codice fiscale',desc:'Se diverso dalla P.IVA'},
+  {k:'em_rea',label:'N. REA',desc:'Es. CE-123456'},{k:'em_capitale',label:'Capitale sociale',desc:'Es. € 100.000,00 i.v.'},
+  {k:'em_tel',label:'Telefono'},{k:'em_email',label:'Email'},{k:'em_pec',label:'PEC'},
+  {k:'em_iban',label:'IBAN'},{k:'em_banca',label:'Banca'},
+  {k:'em_referente',label:'Referente per la prefattura',desc:'Chi risponde al cliente su osservazioni e validazione'},{k:'em_ref_email',label:'Email referente'}
+];
+function confParam(k){var r=(S.conf.PARAMETRI||[]).filter(function(x){return x.chiave===k;})[0];if(r)return r.valore;var d=EM_DEF.filter(function(x){return x.k===k;})[0];return d&&d.def||'';}
+// campi in griglia: defs [{k,label,desc,area}], val(k) → valore, attr = attributo data-* che identifica il campo
+function campiForm(defs,val,attr,abilitato){
+  return '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px 14px">'+defs.map(function(d){
+    var v=val(d.k),dis=abilitato?'':' disabled';
+    return '<label style="display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--muted)"><b style="color:var(--subtle);font-size:12px">'+esc(d.label)+'</b>'+
+      (d.area?'<textarea class="fc sm" rows="3" '+attr+'="'+d.k+'"'+dis+'>'+esc(v)+'</textarea>':'<input class="fc sm'+(d.num?' num':'')+'" style="width:'+(d.num?'90px':'100%')+'" '+attr+'="'+d.k+'" value="'+esc(v)+'"'+dis+'>')+esc(d.desc||'')+'</label>';
+  }).join('')+'</div>';
+}
 function paramDef(k){var d=PARAM_DEF.filter(function(x){return x.k===k;})[0];if(!d)return '';return typeof d.def==='function'?d.def():d.def;}
 var SCHEMA_CONF={
   UTENTI:['email','nome','ruolo','attivo','commesse','aggiunto_da','aggiunto_il'],
-  COMMESSE:['codice','nome','file_id','attiva','creata_da','creata_il']
+  COMMESSE:['codice','nome','file_id','attiva','creata_da','creata_il'],
+  PARAMETRI:['chiave','valore','descrizione']           // parametri globali del modulo (dati dell'emittente ATS)
 };
 var SCHEMA_DB={
   LISTINO:['codice','descrizione','um','tariffa','fonte','nolo','sezione','ordine','attiva','note'],
@@ -748,16 +783,22 @@ function makeStore(schema){
     },
     // crea i fogli mancanti e completa le intestazioni; readOnly = solo lettura intestazioni
     ensureSchema:function(readOnly){
-      var names=Object.keys(st.schema);
-      var p=readOnly?Promise.resolve():gcall(st.url('?fields=sheets.properties(title)')).then(function(meta){
+      var names=Object.keys(st.schema),pres;
+      // in sola lettura un foglio mancante non è un errore: risulta vuoto finché un admin non apre il file
+      return gcall(st.url('?fields=sheets.properties(title)')).then(function(meta){
         var ex=(meta.sheets||[]).map(function(s){return s.properties.title;});
         var miss=names.filter(function(n){return ex.indexOf(n)<0;});
-        if(miss.length)return gcall(st.url(':batchUpdate'),{method:'POST',body:{requests:miss.map(function(t){return {addSheet:{properties:{title:t,gridProperties:{frozenRowCount:1}}}};})}});
-      });
-      return p.then(function(){return gcall(st.url('/values:batchGet?'+names.map(function(n){return 'ranges='+st.rng(n,'1:1');}).join('&')));})
+        if(miss.length&&!readOnly)return gcall(st.url(':batchUpdate'),{method:'POST',body:{requests:miss.map(function(t){return {addSheet:{properties:{title:t,gridProperties:{frozenRowCount:1}}}};})}}).then(function(){return [];});
+        return miss;
+      }).then(function(miss){
+        st.missing=miss;miss.forEach(function(n){st.cols[n]=st.schema[n].slice();});
+        pres=names.filter(function(n){return miss.indexOf(n)<0;});
+        if(!pres.length)return {valueRanges:[]};
+        return gcall(st.url('/values:batchGet?'+pres.map(function(n){return 'ranges='+st.rng(n,'1:1');}).join('&')));
+      })
       .then(function(res){
         var data=[];
-        names.forEach(function(n,i){
+        pres.forEach(function(n,i){
           var hdr=((((res.valueRanges||[])[i]||{}).values||[])[0]||[]).map(function(h){return String(h).trim();});
           var add=st.schema[n].filter(function(c){return hdr.indexOf(c)<0;});
           var full=hdr.concat(add);if(add.length)data.push({range:"'"+n+"'!A1",values:[full]});st.cols[n]=full;
@@ -775,8 +816,11 @@ function makeStore(schema){
       return out;
     },
     readSheets:function(sheets){
-      return gcall(st.url('/values:batchGet?'+sheets.map(function(n){return 'ranges='+st.rng(n,'A1:'+st.lastCol(n));}).join('&')))
-      .then(function(res){var o={};sheets.forEach(function(n,i){o[n]=st.toObjects(res.valueRanges[i].values);});return o;});
+      var pres=sheets.filter(function(n){return (st.missing||[]).indexOf(n)<0;}),o={};
+      sheets.forEach(function(n){o[n]=[];});
+      if(!pres.length)return Promise.resolve(o);
+      return gcall(st.url('/values:batchGet?'+pres.map(function(n){return 'ranges='+st.rng(n,'A1:'+st.lastCol(n));}).join('&')))
+      .then(function(res){pres.forEach(function(n,i){o[n]=st.toObjects(res.valueRanges[i].values);});return o;});
     },
     append:function(sh,objs){
       if(!objs.length)return Promise.resolve();
@@ -901,7 +945,7 @@ function avvia(){
       });
   }).catch(function(e){gateErr(/403|404/.test(e.message)?'Non hai accesso alla configurazione del modulo. ['+e.message+']':e.message);});
 }
-function caricaConf(){return CONF.readSheets(['UTENTI','COMMESSE']).then(function(d){S.conf=d;});}
+function caricaConf(){return CONF.readSheets(['UTENTI','COMMESSE','PARAMETRI']).then(function(d){S.conf=d;});}
 function logAccesso(){var k='rendAcc_'+uEmail+'_'+new Date().toDateString();try{if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1');}catch(e){}logEvent({area:'Accesso',azione:'Apertura modulo Rendicontazione',commessa:'-',det:'ruolo '+S.user.ruolo});}
 
 function commesseUtente(u){
@@ -1383,12 +1427,13 @@ function renderListino(){
   h+='<div class="panel"><div class="pb" style="overflow-x:auto"><table class="tbl" id="lstT"><thead><tr><th>Ord.</th><th>Codice</th><th>Descrizione</th><th>U.M.</th><th class="n">Tariffa €</th><th>Quantità da</th><th>SteNolo</th><th>Sezione</th><th>Attiva</th><th>Note</th>'+(adm?'<th></th>':'')+'</tr></thead><tbody></tbody></table></div></div>';
   if(adm)h+='<div class="row" style="margin-top:12px"><button class="ba bghost" onclick="lstAdd()">＋ Voce</button></div>';
   // parametri della commessa: IVA, filtro cliente sui VDS, dati della prefattura
-  h+='<div class="panel" style="margin-top:14px"><div class="ph"><span class="pt">Parametri della commessa</span><span class="pd">Valgono solo per '+esc(S.commessa.codice)+'</span></div><div class="pb" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px">'+
-    PARAM_DEF.map(function(d){
-      var v=param(d.k),dis=adm?'':' disabled';
-      return '<label style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--muted)"><b style="color:var(--subtle);font-size:12px">'+esc(d.label)+'</b>'+
-        (d.area?'<textarea class="fc sm" rows="3" data-par="'+d.k+'"'+dis+'>'+esc(v)+'</textarea>':'<input class="fc sm'+(d.num?' num':'')+'" style="width:'+(d.num?'90px':'100%')+'" data-par="'+d.k+'" value="'+esc(v)+'"'+dis+'>')+esc(d.desc)+'</label>';
-    }).join('')+'</div></div>';
+  [['','Parametri della commessa','Valgono solo per '+S.commessa.codice],
+   ['cli','Anagrafica cliente (prefattura)','Dati del cliente di '+S.commessa.codice+' sulla prefattura'],
+   ['doc','Dati del documento (prefattura)','Contratto, pagamento e termine di validazione']].forEach(function(g){
+    h+='<div class="panel" style="margin-top:14px"><div class="ph"><span class="pt">'+esc(g[1])+'</span><span class="pd">'+esc(g[2])+'</span></div><div class="pb">'+
+      campiForm(PARAM_DEF.filter(function(d){return (d.grp||'')===g[0];}),function(k){return param(k);},'data-par',adm)+'</div></div>';
+  });
+  h+='<div class="hsub" style="margin-top:8px">I dati dell\'emittente (ATS) sono unici per tutte le commesse: si impostano in <b>Utenti &amp; Commesse</b>.</div>';
   if(adm)h+='<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="ba bghost" onclick="renderListino()">↺ Annulla modifiche</button><button class="ba bacc" onclick="salvaListino()">💾 Salva listino e parametri</button></div>';
   el.innerHTML=h;lstDraw();
 }
@@ -1511,6 +1556,8 @@ function renderAdmin(){
     '<div class="panel" style="margin-bottom:14px"><div class="ph"><span class="pt">Utenti</span></div><div class="pb" style="overflow-x:auto"><table class="tbl" id="utT"></table>'+
     '<div class="row" style="margin-top:10px"><input class="fc sm" id="nuEm" placeholder="email@…" style="width:240px"><input class="fc sm" id="nuNo" placeholder="Nome" style="width:180px"><select class="fc sm" id="nuRu"><option value="operatore">Operatore</option><option value="admin">Admin</option></select><button class="ba bghost" onclick="utAdd()">＋ Aggiungi</button><span style="flex:1"></span><button class="ba bacc" id="btnUt" onclick="salvaUtenti()">💾 Salva utenti e condividi file</button></div></div></div>'+
     '<div class="panel"><div class="ph"><span class="pt">Commesse</span><span class="pd">Le nuove commesse si creano dalla schermata di scelta commessa (pulsante in alto sulla commessa attiva).</span></div><div class="pb"><table class="tbl" id="cmT"></table><div class="row" style="justify-content:flex-end;margin-top:10px"><button class="ba bacc" onclick="salvaCommesse()">💾 Salva commesse</button></div></div></div>'+
+    '<div class="panel" style="margin-top:14px"><div class="ph"><span class="pt">Dati anagrafici dell\'emittente (ATS)</span><span class="pd">Uguali per tutte le commesse: escono in alto a sinistra nella prefattura; IBAN, banca e referente sotto il prospetto</span></div><div class="pb">'+
+      campiForm(EM_DEF,confParam,'data-em',true)+'<div class="row" style="justify-content:flex-end;margin-top:10px"><button class="ba bacc" onclick="salvaEmittente()">💾 Salva dati emittente</button></div></div></div>'+
     '<div id="condRes" style="margin-top:12px"></div>';
   utDraw();cmDraw();
 }
@@ -1549,6 +1596,16 @@ function cmDraw(){
     return '<tr><td class="mono"><b>'+esc(c.codice)+'</b></td><td><input class="fc sm" style="width:260px" value="'+esc(c.nome)+'" oninput="_cm['+i+'].nome=this.value"></td><td>'+(c.file_id?'<span style="color:var(--green)">✓ '+esc(CFG.DB_PREFIX+c.codice)+'</span>':'<button class="ba bghost" style="padding:4px 10px" onclick="creaDbDa(\''+c.codice+'\')">Crea database</button>')+'</td>'+
       '<td><input type="checkbox" style="accent-color:var(--acc)" '+(String(c.attiva||'SI').toUpperCase()!=='NO'?'checked':'')+' onchange="_cm['+i+'].attiva=this.checked?\'SI\':\'NO\'"></td><td style="font-size:11px;color:var(--muted)">'+esc(c.creata_da)+' · '+esc(c.creata_il?new Date(c.creata_il).toLocaleDateString('it-IT'):'')+'</td></tr>';
   }).join('')+'</tbody>';
+}
+function salvaEmittente(){
+  var v={};document.querySelectorAll('[data-em]').forEach(function(x){v[x.getAttribute('data-em')]=x.value.trim();});
+  var diff=EM_DEF.filter(function(d){return confParam(d.k)!==v[d.k];}).map(function(d){return d.label+': '+confParam(d.k)+' → '+v[d.k];});
+  var keys=EM_DEF.map(function(d){return d.k;});
+  var righe=(S.conf.PARAMETRI||[]).filter(function(p){return keys.indexOf(p.chiave)<0;}).concat(EM_DEF.map(function(d){return {chiave:d.k,valore:v[d.k],descrizione:'Emittente · '+d.label};}));
+  ((CONF.missing||[]).indexOf('PARAMETRI')>=0?CONF.ensureSchema(false):Promise.resolve())
+  .then(function(){return CONF.writeAll('PARAMETRI',righe);}).then(caricaConf).then(function(){
+    toast('✓ Dati emittente salvati');logEvent({area:'Configurazione',azione:'Dati emittente',commessa:'-',det:diff.length?diff:'nessuna differenza'});
+  }).catch(function(e){toast('✗ '+e.message,'err');});
 }
 function salvaCommesse(){
   CONF.writeAll('COMMESSE',_cm).then(caricaConf).then(function(){logEvent({area:'Commesse',azione:'Commesse modificate',commessa:'-',det:_cm.map(function(c){return c.codice+' '+(c.attiva||'SI');})});renderAdmin();toast('✓ Commesse salvate');})
@@ -1625,7 +1682,7 @@ function prefattura(){
   var h='<div class="pf" id="pfRoot">'+
     '<div class="pf-top"><div><img class="pf-logo" id="pfLogo" src="'+esc([].concat(CFG.LOGO)[0])+'" alt="ATS"></div>'+
     '<div class="pf-tit"><h1>PREFATTURA / PROFORMA</h1><div>N. <b>'+esc(nDoc)+'</b> del '+esc(oggi)+'</div><div>Commessa <b>'+esc(C.codice)+'</b></div></div></div>'+
-    '<div class="pf-parti"><div class="pf-box"><b class="l">Emittente</b>'+esc(param('pf_emittente'))+'</div><div class="pf-box"><b class="l">Cliente</b>'+esc(param('pf_cliente'))+'</div></div>'+
+    '<div class="pf-parti"><div class="pf-box"><b class="l">Emittente</b>'+anagrafica('em',confParam)+'</div><div class="pf-box"><b class="l">Cliente</b>'+anagrafica('cli',param)+'</div></div>'+
     '<div class="pf-per">Periodo di riferimento: <b>'+esc(meseLabel(S.M))+'</b> (dal 01/'+p[1]+'/'+p[0]+' al '+fmtD(R.fine)+') · Servizi logistici di magazzino e trasporto</div>'+
     '<table><thead><tr><th>Codice</th><th>Descrizione servizio</th><th class="n">Quantità</th><th>U.M.</th><th class="n">Prezzo unit.</th><th class="n">Importo</th></tr></thead><tbody>'+
     std.map(riga).join('')+(std.length?'<tr class="sub"><td></td><td colspan="4">Totale servizi standard &amp; trasporti</td><td class="n">'+fE(R.totStd)+'</td></tr>':'')+
@@ -1633,12 +1690,13 @@ function prefattura(){
     '<tr class="tot"><td></td><td colspan="4">Imponibile</td><td class="n">'+fE(R.imponibile)+'</td></tr>'+
     '<tr><td></td><td colspan="4">IVA '+fN(R.aliquota)+'%</td><td class="n">'+fE(R.ivaVal)+'</td></tr>'+
     '<tr class="grand"><td></td><td colspan="4">Totale documento</td><td class="n">'+fE(R.totale)+'</td></tr></tbody></table>'+
+    condizioniPf()+
     (param('pf_note')?'<div class="pf-nota">'+esc(param('pf_note'))+'</div>':'')+
     '<div class="pf-val"><div>Per validazione del cliente (timbro e firma)</div><div>Data</div><div>Eventuali osservazioni</div></div>'+
     '<div class="pf-foot"><span>Generato da WMS Hub · Rendicontazione il '+esc(new Date().toLocaleString('it-IT'))+'</span><span>Rendiconto '+(rd.stato==='CHIUSO'?'chiuso':'in bozza')+'</span></div></div>';
   $('pfDoc').innerHTML=h;
   var img=$('pfLogo'),fatto=false,colFisso=/^#?[0-9a-f]{6}$/i.test(param('pf_colore')||'');
-  pfColore(colFisso?param('pf_colore'):'#1d4ed8');
+  pfColore(colFisso?param('pf_colore'):CFG.BLU_ATS);
   function vai(){
     if(fatto)return;fatto=true;
     document.body.classList.add('pf-print');
@@ -1654,12 +1712,39 @@ function prefattura(){
   logEvent({area:'Export',azione:'Prefattura / proforma',mese:S.M,det:nDoc+' · imponibile '+R.imponibile});
 }
 
+// riquadro anagrafico (emittente 'em' o cliente 'cli'): righe composte solo dai campi compilati
+function anagrafica(p,val){
+  function g(k){return String(val(p+'_'+k)||'').trim();}
+  var r=[],loc=[g('cap'),g('citta')].filter(Boolean).join(' ')+(g('prov')?' ('+g('prov')+')':'');
+  if(g('ragione'))r.push('<b style="font-size:12.5px">'+esc(g('ragione'))+'</b>');
+  if(g('indirizzo'))r.push(esc(g('indirizzo')));
+  if(loc.trim())r.push(esc(loc.trim()));
+  var fis=[g('piva')?'P.IVA '+g('piva'):'',g('cf')&&g('cf')!==g('piva')?'C.F. '+g('cf'):''].filter(Boolean).join(' · ');if(fis)r.push(esc(fis));
+  if(p==='em'){var soc=[g('rea')?'REA '+g('rea'):'',g('capitale')?'Cap. soc. '+g('capitale'):''].filter(Boolean).join(' · ');if(soc)r.push(esc(soc));
+    var ct=[g('tel')?'Tel. '+g('tel'):'',g('email')].filter(Boolean).join(' · ');if(ct)r.push(esc(ct));if(g('pec'))r.push('PEC '+esc(g('pec')));}
+  else{var el=[g('sdi')?'Cod. SDI '+g('sdi'):'',g('pec')?'PEC '+g('pec'):''].filter(Boolean).join(' · ');if(el)r.push(esc(el));
+    if(g('referente'))r.push('Alla c.a. di '+esc(g('referente'))+(g('email')?' · '+esc(g('email')):''));}
+  return '<div style="white-space:normal;line-height:1.5">'+r.join('<br>')+'</div>';
+}
+// riquadro sotto il prospetto: contratto, pagamento, coordinate bancarie, referente e termine di validazione
+function condizioniPf(){
+  var v=[];
+  if(param('pf_contratto'))v.push(['Riferimento',param('pf_contratto')]);
+  if(param('pf_pagamento'))v.push(['Pagamento',param('pf_pagamento')]);
+  if(confParam('em_iban'))v.push(['Coordinate bancarie','IBAN '+confParam('em_iban')+(confParam('em_banca')?' · '+confParam('em_banca'):'')]);
+  var gg=parseInt(param('pf_validazione_gg'),10);
+  if(gg>0)v.push(['Validazione','Eventuali osservazioni vanno comunicate entro '+gg+' giorni dal ricevimento del presente prospetto.']);
+  if(confParam('em_referente'))v.push(['Referente ATS',confParam('em_referente')+(confParam('em_ref_email')?' · '+confParam('em_ref_email'):'')]);
+  if(!v.length)return '';
+  return '<table class="pf-cond" style="margin:4px 0 0"><tbody>'+v.map(function(x){return '<tr><td style="width:150px;color:var(--pfd);font-weight:700;font-size:10px;text-transform:uppercase;letter-spacing:.6px;border-bottom:1px solid #eee">'+esc(x[0])+'</td><td style="border-bottom:1px solid #eee">'+esc(x[1])+'</td></tr>';}).join('')+'</tbody></table>';
+}
 // colori della prefattura da un colore base: scuro per titoli, chiaro per i fondi
 function pfColore(hex){
   hex=String(hex).replace('#','');var c=[0,2,4].map(function(i){return parseInt(hex.substr(i,2),16);});
   function mix(t,f){return 'rgb('+c.map(function(v){return Math.round(v+(t-v)*f);}).join(',')+')';}
   var el=$('pfRoot');if(!el)return;
-  el.style.setProperty('--pfc','#'+hex);el.style.setProperty('--pfd',mix(0,.35));el.style.setProperty('--pfl',mix(255,.92));el.style.setProperty('--pfb',mix(255,.7));
+  var scuro=(.2126*c[0]+.7152*c[1]+.0722*c[2])<60; // colore già scuro (es. navy ATS): i titoli restano di quel colore
+  el.style.setProperty('--pfc','#'+hex);el.style.setProperty('--pfd',scuro?'#'+hex:mix(0,.35));el.style.setProperty('--pfl',mix(255,.92));el.style.setProperty('--pfb',mix(255,.7));
 }
 // colore principale del logo: tinta più frequente tra i pixel colorati (esclusi bianco, nero e grigi)
 function coloreLogo(img){
