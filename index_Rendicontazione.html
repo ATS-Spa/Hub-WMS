@@ -420,7 +420,8 @@ function anomalie(t,rows,M,opt){
     add('v_dopo','fix','VDS creati dopo la fine del mese','CreateDate successiva al '+fmtD(fine)+': esclusi da ingressi e merce non registrata del mese.',piene.filter(function(r){return r.create_date&&r.create_date>fine;}),true);
     add('v_nodata','info','CreateDate mancante o non valida','Non entrano nella movimentazione IN del mese, solo nello storico registrata/non registrata.',piene.filter(function(r){return !r.create_date;}));
     add('v_qta','info','Quantità non numerica','Contate con 0 bancali.',piene.filter(function(r){return r._nan_quantita;}));
-    add('v_imballo','info','Tipo Imballo diverso da Pallet','La Quantità di queste righe viene sommata ai bancali come per i pallet.',piene.filter(function(r){return r.tipo_imballo&&!/^pallet$/i.test(r.tipo_imballo);}));
+    // solo le righe che pesano sulla fatturazione del mese: ingressi del mese o VDS non ancora ingressati
+    add('v_imballo','info','Tipo Imballo diverso da Pallet','Righe che entrano nella movimentazione IN o nella giacenza mensile di '+meseLabel(M)+': la Quantità viene sommata ai bancali come per i pallet.',piene.filter(function(r){return r.tipo_imballo&&!/^pallet$/i.test(r.tipo_imballo)&&(inMese(r.create_date,M)||(!sStr(r.em_collegata)&&(!r.create_date||r.create_date<=fine)));}));
   }
   if(t==='trasporti'){
     add('t_fuori','fix','Spedizioni fuori dal mese','SteDataSpedizione mancante o non di '+meseLabel(M)+': escluse dai trasporti del mese.',piene.filter(function(r){return !inMese(r.data_sped,M);}),true);
