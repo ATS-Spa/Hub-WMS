@@ -529,6 +529,8 @@ function calcola(M,d,listino,manuali,iva){
   var trasporti=tLines.map(function(l){var n=noloOf(l);var lista=tUniq.filter(function(r){return Math.abs(num(r.nolo)-n)<0.005;});return {codice:l.codice,descrizione:l.descrizione,nolo:n,tariffa:num(l.tariffa),n:lista.length,lista:lista};});
   var classificati={};trasporti.forEach(function(x){x.lista.forEach(function(r){classificati[r.progressivo]=1;});});
   var nonClass=tUniq.filter(function(r){return !classificati[r.progressivo];});
+  // 8 Quadratura per DDT: bancali dei VDS registrati (fino a fine mese) contro pallet in Giacenza
+  var quad=quadratura(vSto.filter(function(r){return !!sStr(r.em_collegata);}),G,pl);
   // Riepilogo costi
   manuali=manuali||{};
   var righe=(listino||[]).filter(function(l){return String(l.attiva||'SI').toUpperCase()!=='NO';})
@@ -552,8 +554,54 @@ function calcola(M,d,listino,manuali,iva){
       mov_in:movIn,vds_mese:vdsMese,volume_mese:volMese,trasporti:tUniq.length,trasporti_non_class:nonClass.length,
       imponibile:imponibile,iva:ivaVal,totale:r2(imponibile+ivaVal)},
     perData:perData,perCdc:perCdc,perDdt:perDdt,vdsGiorni:vdsGiorni,reg:reg,nonReg:nonReg,nonRegLista:nonRegLista,
-    trasporti:trasporti,nonClass:nonClass,righe:righe,totStd:totStd,totExtra:totExtra,aliquota:aliq,imponibile:imponibile,ivaVal:ivaVal,totale:r2(imponibile+ivaVal)
+    trasporti:trasporti,nonClass:nonClass,quad:quad,righe:righe,totStd:totStd,totExtra:totExtra,aliquota:aliq,imponibile:imponibile,ivaVal:ivaVal,totale:r2(imponibile+ivaVal)
   };
+}
+// ── Quadratura VDS ↔ Giacenza per DDT fornitore ──
+// chiave DDT: maiuscolo senza spazi e separatori ("297/2026" = "297-2026", "1622A-26013510" = "1622A-26-013510")
+function chiaveDdt(s){return String(s==null?'':s).toUpperCase().replace(/[\s\/\-._\\]/g,'');}
+function levenshtein(a,b){
+  if(Math.abs(a.length-b.length)>2)return 99;
+  var p=[],i,j;for(j=0;j<=b.length;j++)p[j]=j;
+  for(i=1;i<=a.length;i++){var c=[i];for(j=1;j<=b.length;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c;}
+  return p[b.length];
+}
+function quadratura(vReg,G,pl){
+  var V={},GG={};
+  vReg.forEach(function(r){var k=chiaveDdt(r.ddt)||'(vuoto)';var x=V[k]=V[k]||{scritti:{},vds:{},em:{},bancali:0,date:{}};x.scritti[sStr(r.ddt)||'(vuoto)']=1;x.vds[r.docentry]=1;x.em[sStr(r.em_collegata)]=1;x.bancali+=num(r.quantita);if(r.create_date)x.date[r.create_date]=1;});
+  G.forEach(function(r){var k=chiaveDdt(r.ddt_forn)||'(vuoto)';var x=GG[k]=GG[k]||{scritti:{},pallet:0,uc:[],date:{}};x.scritti[sStr(r.ddt_forn)||'(vuoto)']=1;x.pallet+=pl(r);x.uc.push(r.uc);if(r.data_reg)x.date[r.data_reg]=1;});
+  var coppie=[],usatiG={};
+  Object.keys(V).forEach(function(k){if(GG[k]){coppie.push({kv:k,kg:k,simile:false});usatiG[k]=1;}});
+  // DDT scritti con un errore di battitura (1-2 caratteri): abbinati solo se c'è un unico candidato
+  var restoV=Object.keys(V).filter(function(k){return !GG[k];}),restoG=Object.keys(GG).filter(function(k){return !usatiG[k];});
+  restoV.forEach(function(kv){
+    if(kv.length<6)return;
+    var cand=restoG.filter(function(kg){return !usatiG[kg]&&kg.length>=6&&levenshtein(kv,kg)<=2;});
+    if(cand.length===1){coppie.push({kv:kv,kg:cand[0],simile:true});usatiG[cand[0]]=1;}
+  });
+  var abbV={};coppie.forEach(function(c){abbV[c.kv]=1;});
+  function scr(o){return Object.keys(o.scritti).join(' / ');}
+  var righe=coppie.map(function(c){
+    var v=V[c.kv],g=GG[c.kg],dv=scr(v),dg=scr(g);
+    return {tipo:r2(v.bancali)!==g.pallet?'diff':'ok',ddt_vds:dv,ddt_giac:dg,grafia:dv!==dg,simile:c.simile,vds:Object.keys(v.vds),em:Object.keys(v.em),data:Object.keys(v.date).sort()[0]||'',bancali:r2(v.bancali),pallet:g.pallet,diff:r2(g.pallet-v.bancali),uc:g.uc};
+  });
+  Object.keys(V).filter(function(k){return !abbV[k];}).forEach(function(k){var v=V[k];righe.push({tipo:'solo_vds',ddt_vds:scr(v),ddt_giac:'',vds:Object.keys(v.vds),em:Object.keys(v.em),data:Object.keys(v.date).sort()[0]||'',bancali:r2(v.bancali),pallet:0,diff:r2(-v.bancali),uc:[]});});
+  Object.keys(GG).filter(function(k){return !usatiG[k];}).forEach(function(k){var g=GG[k];righe.push({tipo:'solo_giac',ddt_vds:'',ddt_giac:scr(g),vds:[],em:[],data:Object.keys(g.date).sort()[0]||'',bancali:0,pallet:g.pallet,diff:g.pallet,uc:g.uc});});
+  // DDT presenti da un solo lato con la stessa quantità e scrittura vicina: probabile stesso DDT scritto diverso
+  var sv=righe.filter(function(r){return r.tipo==='solo_vds';}),sg=righe.filter(function(r){return r.tipo==='solo_giac';});
+  sv.forEach(function(v){
+    var kv=chiaveDdt(v.ddt_vds);
+    var c=sg.filter(function(g){var kg=chiaveDdt(g.ddt_giac);return !g.possibile&&g.pallet===v.bancali&&(kv.indexOf(kg)>=0||kg.indexOf(kv)>=0||levenshtein(kv,kg)<=2);});
+    // altrimenti: stessa quantità e registrazione a pochi giorni dal verbale (unico candidato)
+    if(c.length!==1)c=sg.filter(function(g){return !g.possibile&&g.pallet===v.bancali&&v.data&&g.data&&Math.abs(Date.parse(g.data)-Date.parse(v.data))<=5*864e5;});
+    if(c.length===1){v.possibile=c[0].ddt_giac;c[0].possibile=v.ddt_vds;}
+  });
+  var anomale=righe.filter(function(r){return r.tipo!=='ok';}).sort(function(a,b){return Math.abs(b.diff)-Math.abs(a.diff)||(a.ddt_vds+a.ddt_giac<b.ddt_vds+b.ddt_giac?-1:1);});
+  return {righe:righe,anomale:anomale,
+    grafia:righe.filter(function(r){return r.simile&&r.tipo==='ok';}),                  // errori di battitura abbinati per somiglianza
+    formato:righe.filter(function(r){return r.grafia&&!r.simile&&r.tipo==='ok';}).length, // solo separatori diversi (297/2026 = 297-2026)
+    ok:righe.filter(function(r){return r.tipo==='ok';}).length,
+    bancali:r2(righe.reduce(function(s,r){return s+r.bancali;},0)),pallet:righe.reduce(function(s,r){return s+r.pallet;},0)};
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -1230,8 +1278,29 @@ function renderRend(){
   // 7 riepilogo costi
   h+=panel(7,'Prospetto riassuntivo fatturazione e costi',chiuso?'Mese chiuso: tariffe e quantità congelate alla chiusura':(editabile?'Le voci manuali (ore extra, DDT, rifasciature, uscite) si inseriscono qui':'Sola consultazione'),
     riepilogoHtml(R,editabile)+(editabile?'<div class="row noprint" style="justify-content:flex-end;margin-top:12px"><button class="ba bacc" onclick="salvaManuali()">💾 Salva quantità manuali</button></div>':''),'full');
+  // 8 quadratura VDS ↔ Giacenza
+  h+=panel(8,'Quadratura VDS ↔ Giacenza per DDT fornitore','Bancali dei VDS registrati fino al '+fmtD(R.fine)+' contro pallet in giacenza, DDT per DDT',quadHtml(R.quad),'full');
   h+='</div>';
   el.innerHTML=h;
+}
+var ESITO_Q={diff:['Quantità diversa','var(--amber)'],solo_vds:['Solo nei VDS','var(--red)'],solo_giac:['Solo in Giacenza','var(--red)']};
+function quadHtml(q){
+  var d=r2(q.pallet-q.bancali);
+  var h='<div class="kpis" style="margin-bottom:10px">'+
+    kpi('DDT in quadratura',fN(q.ok),q.formato?q.formato+' scritti con separatori diversi (es. 297/2026 = 297-2026), abbinati':'')+
+    kpi('Bancali VDS registrati',fN(q.bancali),'')+kpi('Pallet in giacenza',fN(q.pallet),'')+
+    kpi('Differenza',(d>0?'+':'')+fN(d),q.anomale.length?q.anomale.length+' righe da verificare':'tutto torna')+'</div>';
+  if(q.anomale.length){
+    h+='<div class="tscroll" style="max-height:380px"><table class="tbl"><thead><tr><th>Esito</th><th>DDT nel VDS</th><th>DDT in Giacenza</th><th>VDS (DocEntry)</th><th>Entrata merci</th><th>Data</th><th class="n">Bancali VDS</th><th class="n">Pallet Giacenza</th><th class="n">Diff.</th><th>Nota</th></tr></thead><tbody>'+
+      q.anomale.map(function(r){
+        var e=ESITO_Q[r.tipo];
+        var nota=r.possibile?'Probabile stesso DDT di «'+r.possibile+'» (stessa quantità)':(r.tipo==='diff'?'UC in giacenza: '+r.uc.join(', '):'');
+        return '<tr><td style="color:'+e[1]+';font-weight:600;white-space:nowrap">'+e[0]+'</td><td class="mono">'+esc(r.ddt_vds)+'</td><td class="mono">'+esc(r.ddt_giac)+'</td><td class="mono">'+esc(r.vds.join(', '))+'</td><td class="mono">'+esc(r.em.join(', '))+'</td><td>'+esc(fmtD(r.data))+'</td><td class="n">'+fN(r.bancali)+'</td><td class="n">'+fN(r.pallet)+'</td><td class="n" style="font-weight:700">'+(r.diff>0?'+':'')+fN(r.diff)+'</td><td style="font-size:11px;color:var(--subtle)">'+esc(nota)+'</td></tr>';
+      }).join('')+'</tbody></table></div>';
+  }
+  if(q.grafia.length)h+='<details class="details" style="margin-top:10px"'+(q.anomale.length?'':' open')+'><summary>DDT scritti con un errore di battitura, abbinati per somiglianza ('+q.grafia.length+') — quantità uguali, da correggere</summary><div class="tscroll">'+
+    tabella(['DDT nel VDS','DDT in Giacenza','VDS (DocEntry)','Data','Bancali'],q.grafia.map(function(r){return [r.ddt_vds,r.ddt_giac,r.vds.join(', '),fmtD(r.data),r.bancali];}))+'</div></details>';
+  return h;
 }
 function uniqVals(a){var s={},o=[];a.forEach(function(x){if(!s[x]){s[x]=1;o.push(x);}});return o;}
 function kpi(l,v,s,hero){return '<div class="kpi'+(hero?' hero':'')+'"><div class="kl">'+esc(l)+'</div><div class="kv">'+v+'</div><div class="ks">'+esc(s||'')+'</div></div>';}
@@ -1659,6 +1728,13 @@ function esportaExcel(){
     var ws=sheet(rows,s,hdr.map(function(x){return Math.max(10,Math.min(28,x.length+4));}));ws['!autofilter']={ref:'A1:'+colL(hdr.length-1)+'1'};
     XLSX.utils.book_append_sheet(wb,ws,FIELDS[t].label);
   });
+  // quadratura VDS ↔ Giacenza
+  var qd=[['Quadratura VDS ↔ Giacenza per DDT · '+C+' · '+meseLabel(M)],['DDT in quadratura',R.quad.ok,'Bancali VDS registrati',R.quad.bancali,'Pallet giacenza',R.quad.pallet,'Differenza',r2(R.quad.pallet-R.quad.bancali)],[],
+    ['Esito','DDT nel VDS','DDT in Giacenza','VDS (DocEntry)','Entrata merci','Data','Bancali VDS','Pallet Giacenza','Differenza','Nota']],sq={A1:TIT};
+  for(var jq=0;jq<10;jq++)sq[addr(3,jq)]=H;
+  R.quad.anomale.forEach(function(r){qd.push([ESITO_Q[r.tipo][0],r.ddt_vds,r.ddt_giac,r.vds.join(', '),r.em.join(', '),fmtD(r.data),r.bancali,r.pallet,r.diff,r.possibile?'Probabile stesso DDT di '+r.possibile:(r.tipo==='diff'?'UC: '+r.uc.join(', '):'')]);});
+  R.quad.grafia.forEach(function(r){qd.push(['Errore di battitura (abbinato)',r.ddt_vds,r.ddt_giac,r.vds.join(', '),r.em.join(', '),fmtD(r.data),r.bancali,r.pallet,0,'Quantità uguali: correggere la scrittura del DDT']);});
+  XLSX.utils.book_append_sheet(wb,sheet(qd,sq,[26,22,26,16,14,12,12,14,10,50]),'Quadratura');
   // 4) correzioni
   var corr=jsonP((rendDi(M)||{}).correzioni,{fatte:[],info:[]}),cr=[['Foglio','Correzione / segnalazione','Righe','Esito']];
   (corr.fatte||[]).forEach(function(f){cr.push([f.tipo,f.titolo,f.n,'applicata']);});(corr.info||[]).forEach(function(f){cr.push([f.tipo,f.titolo,f.n,f.stato]);});
