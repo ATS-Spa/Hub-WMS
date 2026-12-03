@@ -186,7 +186,7 @@ svg.chart .gr{stroke:rgba(36,48,72,.55)}
 @media print{
   @page{size:A4 portrait;margin:12mm}
   html,body{overflow:visible!important;height:auto!important;background:#fff!important;color:#111!important}
-  :root{--surface:#fff;--card:#f3f4f6;--border:#d1d5db;--text:#111;--muted:#555;--subtle:#333;--bg:#fff;--acc:#a21caf;--acc-dim:#fae8ff}
+  :root{color-scheme:light;--surface:#fff;--card:#f3f4f6;--border:#d1d5db;--text:#111;--muted:#555;--subtle:#333;--bg:#fff;--acc:#a21caf;--acc-dim:#fae8ff}
   #appShell{display:block!important;height:auto}
   .topbar,.snav,#authBanner,.noprint,#tip,#toast{display:none!important}
   .sec{display:none!important;overflow:visible;padding:0}
@@ -198,6 +198,35 @@ svg.chart .gr{stroke:rgba(36,48,72,.55)}
   .kpi.hero{background:#fae8ff}
   .tbl th{position:static}
   input.fc{border:none;background:none;color:#111}
+}
+/* ── PREFATTURA / PROFORMA (solo stampa) ── */
+#pfDoc{display:none}
+.pf{--pfc:#1d4ed8;--pfd:#1e3a8a;--pfl:#eff6ff;--pfb:#bfdbfe;font-family:var(--ff);color:#111;background:#fff;font-size:11.5px;line-height:1.45}
+.pf-top{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;border-bottom:3px solid var(--pfc);padding-bottom:12px;margin-bottom:16px}
+.pf-logo{height:70px;width:auto;object-fit:contain}
+.pf-logo-fb{font-family:var(--ffc);font-size:30px;font-weight:800;color:#1e3a8a}
+.pf-tit{text-align:right}
+.pf-tit h1{font-family:var(--ffc);font-size:24px;font-weight:800;letter-spacing:1px;color:var(--pfd);margin:0}
+.pf-tit div{font-size:11px;color:#444}
+.pf-parti{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:14px}
+.pf-box{border:1px solid #cfd4dc;border-radius:6px;padding:9px 12px;white-space:pre-line}
+.pf-box b.l{display:block;font-size:9px;letter-spacing:1.2px;text-transform:uppercase;color:var(--pfd);margin-bottom:4px}
+.pf-per{background:var(--pfl);border:1px solid var(--pfb);border-radius:6px;padding:7px 12px;margin-bottom:14px}
+.pf table{width:100%;border-collapse:collapse;margin-bottom:12px}
+.pf th{background:var(--pfd);color:#fff;font-size:10px;text-transform:uppercase;letter-spacing:.5px;padding:6px 8px;text-align:left}
+.pf td{padding:5px 8px;border-bottom:1px solid #e5e7eb;vertical-align:top}
+.pf td.n,.pf th.n{text-align:right;font-family:var(--ffm);white-space:nowrap}
+.pf tr.sub td{font-weight:700;background:#f3f4f6}
+.pf tr.tot td{font-weight:700}
+.pf tr.grand td{font-weight:800;font-size:13px;background:var(--pfl);color:var(--pfd);border-top:2px solid var(--pfc)}
+.pf .pf-rif{font-size:10px;color:#555}
+.pf-nota{border-left:3px solid var(--pfc);background:#fafafa;padding:8px 12px;margin:12px 0;white-space:pre-line}
+.pf-val{display:grid;grid-template-columns:1.2fr 1fr 1.4fr;gap:18px;margin-top:26px;font-size:10.5px;color:#444}
+.pf-val div{border-top:1px solid #888;padding-top:4px}
+.pf-foot{margin-top:18px;font-size:9px;color:#777;display:flex;justify-content:space-between}
+@media print{
+  body.pf-print #appShell,body.pf-print #printHead{display:none!important}
+  body.pf-print #pfDoc{display:block!important}
 }
 @media(max-width:900px){.grid2,.split,.slots{grid-template-columns:1fr}.topbar{padding-left:60px}.sec{padding:12px}}
 </style>
@@ -229,6 +258,7 @@ svg.chart .gr{stroke:rgba(36,48,72,.55)}
     <div class="tright">
       <button class="btn-top" id="btnXls" onclick="esportaExcel()" disabled>⬇ Excel</button>
       <button class="btn-top" id="btnPrt" onclick="stampa()" disabled>🖨 Stampa / PDF</button>
+      <button class="btn-top" id="btnPf" onclick="prefattura()" disabled title="Prefattura / proforma da inviare al cliente per validazione">🧾 Prefattura</button>
       <span class="pbadge" id="permBadge">—</span>
       <div class="ubadge"><div id="uavW"></div><span id="uName">—</span></div>
     </div>
@@ -255,6 +285,7 @@ svg.chart .gr{stroke:rgba(36,48,72,.55)}
   <div id="moX"></div>
   <div class="mbtns"><button class="ba bghost" id="moNo">Annulla</button><button class="ba bacc" id="moOk">Conferma</button></div>
 </div></div>
+<div id="pfDoc"></div>
 <div id="tip"></div>
 <div id="toast"></div>
 <input type="file" id="fileIn" accept=".xlsx,.xls,.xlsm,.csv" multiple style="display:none">
@@ -358,8 +389,9 @@ function mapRows(t,aoa){
 }
 
 // ── Anomalie: ogni voce "fix" si applica solo se l'utente la conferma; le "info" sono solo segnalazioni ──
-function anomalie(t,rows,M){
-  var fine=meseFine(M),out=[];
+// opt.nomeBp = filtro cliente della commessa sui VDS (es. 'CAPRI SRL')
+function anomalie(t,rows,M,opt){
+  opt=opt||{};var fine=meseFine(M),out=[];
   function add(id,tipo,titolo,dettaglio,lista,def){if(lista.length)out.push({id:id,tipo:tipo,titolo:titolo,dettaglio:dettaglio,n:lista.length,righe:lista.map(function(x){return x._r;}),def:!!def});}
   var piene=rows.filter(function(r){return !r._vuota;});
   add(t+'_vuote','fix','Righe vuote','Righe senza alcun dato: vengono scartate.',rows.filter(function(r){return r._vuota;}),true);
@@ -367,13 +399,21 @@ function anomalie(t,rows,M){
     add('g_vuoto_uc','fix','Righe senza Lotto/UCPallet','Righe con dati ma senza codice UC: ogni riga vale comunque 1 pallet. Se confermi vengono scartate.',piene.filter(function(r){return !r.uc;}),false);
     add('g_qta','info','Qtà Disponibile non numerica','Contate come pallet ma con 0 colli.',piene.filter(function(r){return r._nan_qta;}));
     add('g_nodata','info','Data Registrazione mancante o non valida','Contate nel totale, raggruppate come "Senza data".',piene.filter(function(r){return !r.data_reg;}));
-    add('g_dopo','fix','Registrate dopo la fine del mese','Pallet con Data Registrazione successiva al '+fmtD(fine)+' (estrazione fatta dopo la chiusura del mese): esclusi dalla giacenza del mese.',piene.filter(function(r){return r.data_reg&&r.data_reg>fine;}),true);
+    var dopo=piene.filter(function(r){return r.data_reg&&r.data_reg>fine;});
+    add('g_dopo','fix','Registrate dopo la fine del mese','Pallet con Data Registrazione successiva al '+fmtD(fine)+' (estrazione fatta dopo la chiusura del mese): esclusi dalla giacenza del mese.',dopo,true);
+    add('g_tardiva','info','Estrazione Giacenza successiva alla fine del mese','L\'estrazione contiene movimenti dopo il '+fmtD(fine)+': i pallet usciti dopo quella data non ci sono più e NON vengono contati. La Giacenza va estratta a fine mese, prima dei movimenti del mese successivo.',dopo.length?[dopo[0]]:[]);
+    if(dopo.length)out[out.length-1].senzaRighe=true;
     var cnt={};piene.forEach(function(r){if(r.uc){var k=r.uc.toUpperCase();cnt[k]=(cnt[k]||0)+1;}});
     var seen={},dup=[];piene.forEach(function(r){if(!r.uc)return;var k=r.uc.toUpperCase();if(cnt[k]>1){if(seen[k])dup.push(r);seen[k]=1;}});
     add('g_dup_uc','fix','Stesso Lotto/UCPallet su più righe','Lo stesso UC compare su più righe (pallet misto o doppia registrazione). Se confermi il pallet viene contato una sola volta; i colli restano tutti.',dup,false);
     add('g_nostato','info','Stato vuoto','Righe senza Stato: incluse nel conteggio.',piene.filter(function(r){return !r.stato;}));
   }
   if(t==='vds'){
+    if(opt.nomeBp){
+      var bp=String(opt.nomeBp).trim().toUpperCase();
+      if(piene.length&&piene.every(function(r){return !r.nome_bp;}))add('v_bp_col','info','Colonna Nome BP assente','Il filtro cliente "'+opt.nomeBp+'" non si può applicare: l\'estrazione non ha la colonna Nome BP.',[piene[0]]);if(out.length&&out[out.length-1].id==='v_bp_col')out[out.length-1].senzaRighe=true;
+      else add('v_bp','fix','VDS di un altro cliente','Nome BP diverso da "'+opt.nomeBp+'" (filtro cliente della commessa): esclusi da tutti i conteggi.',piene.filter(function(r){return String(r.nome_bp||'').trim().toUpperCase()!==bp;}),true);
+    }
     add('v_annullati','fix','VDS annullati','Righe con Canceled = Y: escluse da tutti i conteggi.',piene.filter(function(r){return /^y/i.test(r.canceled);}),true);
     var k2={},dup2=[];piene.forEach(function(r){var k=r.docentry+'|'+r.line_id;if(k2[k])dup2.push(r);k2[k]=1;});
     add('v_dup','fix','Righe duplicate','Stesso DocEntry e stessa LineId ripetuti: si tiene una sola riga.',dup2,true);
@@ -498,8 +538,20 @@ var CFG={
   DB_PREFIX:'DB_RENDICONTO_',                         // un database per commessa
   LOG_PREFIX:'Log_Rendicontazione_',                  // registro attività annuale, un tab per mese (come Presenze)
   SUPER_ADMINS:['atssegnalazioni@gmail.com','daniele.izzo.ats@gmail.com'],
-  COMMESSE_INIZIALI:[{codice:'CAPRI',nome:'Capri srl (Alcott)'}]
+  COMMESSE_INIZIALI:[{codice:'CAPRI',nome:'Capri srl (Alcott)'}],
+  FILTRO_BP_DEFAULT:{CAPRI:'CAPRI SRL'},             // filtro Nome BP sui VDS se il parametro della commessa non è ancora salvato
+  LOGO:'https://ats-spa.github.io/Hub-WMS/ATS-Logo.png'
 };
+// Parametri della commessa (foglio PARAMETRI), modificabili dall'admin nel tab Listino
+var PARAM_DEF=[
+  {k:'iva',label:'IVA %',desc:'Aliquota IVA % del riepilogo costi',def:'22',num:1},
+  {k:'filtro_nome_bp',label:'Filtro Nome BP (VDS)',desc:'Solo i Verbali di Scarico con questo Nome BP entrano nel rendiconto (vuoto = nessun filtro)',def:function(){return CFG.FILTRO_BP_DEFAULT[S.commessa.codice]||'';}},
+  {k:'pf_emittente',label:'Prefattura · emittente',desc:'Intestazione ATS sulla prefattura (una riga per voce: ragione sociale, indirizzo, P.IVA…)',def:'ATS S.p.A.',area:1},
+  {k:'pf_cliente',label:'Prefattura · cliente',desc:'Dati del cliente sulla prefattura',def:function(){return S.commessa.nome||S.commessa.codice;},area:1},
+  {k:'pf_colore',label:'Prefattura · colore',desc:'Colore del documento, es. #1D4ED8. Vuoto = il blu viene preso in automatico dal logo ATS',def:''},
+  {k:'pf_note',label:'Prefattura · nota',desc:'Nota in fondo alla prefattura',def:'Documento non valido ai fini fiscali: prospetto inviato per verifica e validazione prima dell\'emissione della fattura.',area:1}
+];
+function paramDef(k){var d=PARAM_DEF.filter(function(x){return x.k===k;})[0];if(!d)return '';return typeof d.def==='function'?d.def():d.def;}
 var SCHEMA_CONF={
   UTENTI:['email','nome','ruolo','attivo','commesse','aggiunto_da','aggiunto_il'],
   COMMESSE:['codice','nome','file_id','attiva','creata_da','creata_il']
@@ -919,7 +971,7 @@ function caricaDb(){
     S.dati={giacenza:d.DATI_GIACENZA,vds:d.DATI_VDS,trasporti:d.DATI_TRASPORTI};
   });
 }
-function param(k,def){var r=S.param.filter(function(x){return x.chiave===k;})[0];return r&&r.valore!==''?r.valore:def;}
+function param(k,def){var r=S.param.filter(function(x){return x.chiave===k;})[0];if(r)return r.valore!==''||k==='filtro_nome_bp'?r.valore:(def===undefined?paramDef(k):def);return def===undefined?paramDef(k):def;}
 function rendDi(M){return S.rendiconti.filter(function(r){return r.mese===M;})[0]||null;}
 
 function mostraShell(){
@@ -974,7 +1026,7 @@ function ricalcola(){
   }
   var st=$('tStato');
   if(rd){st.style.display='';st.textContent=rd.stato==='CHIUSO'?'🔒 Chiuso':'Bozza';st.className='st '+(rd.stato==='CHIUSO'?'chiuso':'bozza');}else st.style.display='none';
-  $('btnXls').disabled=!S.R;$('btnPrt').disabled=!S.R;
+  $('btnXls').disabled=!S.R;$('btnPrt').disabled=!S.R;$('btnPf').disabled=!S.R||!S.R.righe.length;
 }
 
 // ═══════════════════════════════════════════════════════════
@@ -1156,18 +1208,18 @@ function statoMese(stato){
 // ═══════════════════════════════════════════════════════════
 function renderImport(){
   var el=$('secImp'),rd=rendDi(S.M),imp=S.imp;
-  var h='<div class="steps"><div class="head"><div><div class="h1">Import dati · '+esc(meseLabel(S.M))+'</div><div class="hsub">Il mese di riferimento si cambia in alto. Servono le estrazioni <b>Giacenza</b>, <b>VerbaliDiScarico</b> e <b>Trasporti</b>: un unico Excel con i tre fogli oppure file separati. I fogli si riconoscono dalle colonne, non dal nome.</div></div></div>';
+  var h='<div class="steps"><div class="head"><div><div class="h1">Import dati · '+esc(meseLabel(S.M))+'</div><div class="hsub">Il mese di riferimento si cambia in alto. Le estrazioni sono <b>Giacenza</b>, <b>VerbaliDiScarico</b> e <b>Trasporti</b>: un unico Excel con i tre fogli oppure file separati, anche in momenti diversi (si sostituiscono solo i dati dei file caricati). I fogli si riconoscono dalle colonne, non dal nome.'+(param('filtro_nome_bp')?' Filtro cliente sui VDS: <b>'+esc(param('filtro_nome_bp'))+'</b>.':'')+'</div></div></div>';
   if(rd&&rd.stato==='CHIUSO'){el.innerHTML=h+'<div class="note err">🔒 '+esc(meseLabel(S.M))+' è chiuso: per reimportare riaprilo dal Rendiconto.</div></div>';return;}
-  if(rd)h+='<div class="note warn">Per '+esc(meseLabel(S.M))+' esistono già dati importati il '+esc(new Date(rd.importato_il).toLocaleString('it-IT'))+' da '+esc(rd.importato_da)+'. Un nuovo import li sostituisce; le quantità manuali e le note restano.</div>';
+  if(rd)h+='<div class="note warn">Per '+esc(meseLabel(S.M))+' esistono già dati importati il '+esc(new Date(rd.importato_il).toLocaleString('it-IT'))+' da '+esc(rd.importato_da)+'. Ogni file caricato sostituisce solo i dati del suo tipo; gli altri, le quantità manuali e le note restano.</div>';
   h+='<div class="drop" id="dropZ" onclick="$(\'fileIn\').click()">📂 Trascina qui i file Excel o <b>clicca per sceglierli</b><div class="muted" style="font-size:11px;margin-top:6px">.xlsx · .xls · .csv — anche più file insieme</div></div>';
   if(imp){
     h+='<div class="slots">'+TYPES.map(function(t){
       var x=imp.fogli[t];
-      if(!x)return '<div class="slot'+(t==='trasporti'?'':' ko')+'"><div class="sn">'+FIELDS[t].label+'</div>'+(t==='trasporti'?'<span class="muted">Non trovato: il mese risulterà senza trasporti.</span>':'Non trovato: serve un foglio con le colonne '+esc(FIELDS[t].cols.filter(function(c){return c[2];}).map(function(c){return c[1][0];}).join(', '))+'.')+'</div>';
+      if(!x){var gia=datiMese(S.M)[t].length;return '<div class="slot"><div class="sn" style="color:var(--muted)">'+FIELDS[t].label+' · non caricato</div><span class="muted">'+(gia?'Restano i dati già salvati per il mese ('+fN(gia)+' righe).':'Nessun dato per il mese: puoi caricarlo anche dopo.')+'</span><div class="muted" style="font-size:10px;margin-top:4px">Colonne richieste: '+esc(FIELDS[t].cols.filter(function(c){return c[2];}).map(function(c){return c[1][0];}).join(', '))+'</div></div>';}
       return '<div class="slot ok"><div class="sn">✓ '+FIELDS[t].label+'</div>'+esc(x.file)+' › <b>'+esc(x.foglio)+'</b><br>'+fN(x.rows.length)+' righe lette</div>';
     }).join('')+'</div>';
     if(imp.ignorati.length)h+='<div class="hsub">Fogli ignorati: '+esc(imp.ignorati.join(', '))+'</div>';
-    if(imp.fogli.giacenza&&imp.fogli.vds){
+    if(TYPES.some(function(t){return imp.fogli[t];})){
       h+='<div class="panel"><div class="ph"><span class="pt">Verifica dati e correzioni</span><span class="pd">Le correzioni si applicano solo se le confermi (spunta). Le segnalazioni blu sono solo informative.</span></div><div class="pb" id="impAn">';
       var tot=0;
       TYPES.forEach(function(t){
@@ -1178,7 +1230,7 @@ function renderImport(){
           tot++;
           var righe='Righe Excel: '+a.righe.slice(0,40).join(', ')+(a.righe.length>40?' … (+'+(a.righe.length-40)+')':'');
           h+='<div class="an '+a.tipo+'">'+(a.tipo==='fix'?'<label><input type="checkbox" data-an="'+t+'|'+a.id+'" '+(imp.scelte[t][a.id]?'checked':'')+' onchange="sceltaAn(this)">':'<label style="cursor:default"><span style="width:13px"></span>')+
-            '<div><span class="tag '+a.tipo+'">'+(a.tipo==='fix'?'correzione':'info')+'</span><span class="at">'+esc(a.titolo)+' · '+a.n+' righe</span><div>'+esc(a.dettaglio)+'</div><div class="ar">'+esc(righe)+'</div></div></label></div>';
+            '<div><span class="tag '+a.tipo+'">'+(a.tipo==='fix'?'correzione':'info')+'</span><span class="at">'+esc(a.titolo)+(a.senzaRighe?'':' · '+a.n+' righe')+'</span><div>'+esc(a.dettaglio)+'</div>'+(a.senzaRighe?'':'<div class="ar">'+esc(righe)+'</div>')+'</div></label></div>';
         });
       });
       if(!tot)h+='<div class="muted">Nessuna anomalia rilevata.</div>';
@@ -1191,7 +1243,7 @@ function renderImport(){
   dz.ondragover=function(e){e.preventDefault();dz.classList.add('over');};
   dz.ondragleave=function(){dz.classList.remove('over');};
   dz.ondrop=function(e){e.preventDefault();dz.classList.remove('over');leggiFile(e.dataTransfer.files);};
-  if(imp&&imp.fogli.giacenza&&imp.fogli.vds)anteprimaImport();
+  if(imp&&TYPES.some(function(t){return imp.fogli[t];}))anteprimaImport();
 }
 $('fileIn').addEventListener('change',function(){leggiFile(this.files);this.value='';});
 function leggiFile(files){
@@ -1208,7 +1260,7 @@ function leggiFile(files){
         if(!t||imp.fogli[t]){imp.ignorati.push(x.f.name+' › '+n+(t?' (doppione '+FIELDS[t].label+')':''));return;}
         var mp=mapRows(t,aoa.slice(hi));
         if(hi)mp.rows.forEach(function(r){r._r+=hi;});
-        imp.fogli[t]={file:x.f.name,foglio:n,rows:mp.rows,an:anomalie(t,mp.rows,S.M)};
+        imp.fogli[t]={file:x.f.name,foglio:n,rows:mp.rows,an:anomalie(t,mp.rows,S.M,{nomeBp:param('filtro_nome_bp')})};
         imp.fogli[t].an.forEach(function(a){imp.scelte[t][a.id]=a.def;});
       });
     });
@@ -1217,14 +1269,15 @@ function leggiFile(files){
 }
 function sceltaAn(cb){var p=cb.getAttribute('data-an').split('|');S.imp.scelte[p[0]][p[1]]=cb.checked;anteprimaImport();}
 function datiCorretti(){
-  var o={},fatte=[],info=[];
+  var o={},fatte=[],info=[],nuovi=[],salvati=datiMese(S.M);
   TYPES.forEach(function(t){
-    var x=S.imp.fogli[t];if(!x){o[t]=[];return;}
+    var x=S.imp.fogli[t];if(!x){o[t]=salvati[t];return;}
+    nuovi.push(t);
     var r=applicaCorrezioni(t,x.rows,x.an,S.imp.scelte[t]);o[t]=r.rows;
     r.fatte.forEach(function(f){fatte.push({tipo:FIELDS[t].label,titolo:f.titolo,n:f.n});});
     x.an.filter(function(a){return a.tipo==='info'||!S.imp.scelte[t][a.id];}).forEach(function(a){info.push({tipo:FIELDS[t].label,titolo:a.titolo,n:a.n,stato:a.tipo==='info'?'info':'non applicata'});});
   });
-  return {dati:o,fatte:fatte,info:info};
+  return {dati:o,fatte:fatte,info:info,nuovi:nuovi};
 }
 function anteprimaImport(){
   var dc=datiCorretti(),R=calcola(S.M,dc.dati,S.listino,jsonP((rendDi(S.M)||{}).quantita_manuali,{}),param('iva',22)),K=R.kpi;
@@ -1233,28 +1286,33 @@ function anteprimaImport(){
     kpi('Movimentazione IN',fN(K.mov_in),fN(K.vds_mese)+' VDS del mese')+
     kpi('Trasporti',fN(K.trasporti),R.trasporti.map(function(x){return x.n+'×'+fN(x.nolo);}).join(' · ')+(K.trasporti_non_class?' · '+K.trasporti_non_class+' non classificati':''))+
     kpi('Imponibile',fE(R.imponibile),'senza quantità manuali nuove')+'</div>'+
-    '<div class="hsub" style="margin-top:8px">Righe che verranno salvate: Giacenza '+dc.dati.giacenza.length+' · VDS '+dc.dati.vds.length+' · Trasporti '+dc.dati.trasporti.length+'</div>';
+    '<div class="hsub" style="margin-top:8px">'+TYPES.map(function(t){return FIELDS[t].label+' '+fN(dc.dati[t].length)+' righe ('+(dc.nuovi.indexOf(t)>=0?'nuove, sostituiscono le salvate':'già salvate')+')';}).join(' · ')+'</div>';
 }
 function salvaImport(){
   var M=S.M,imp=S.imp,rd=rendDi(M);
   if(!imp||imp.mese!==M)return toast('Il mese è cambiato: ricarica i file','err');
-  var dc=datiCorretti();
-  var msg='Salvo i dati di '+meseLabel(M)+' nel database della commessa '+S.commessa.codice+'.'+(rd?'\nI dati importati in precedenza per questo mese vengono sostituiti.':'')+
+  var dc=datiCorretti(),lab=dc.nuovi.map(function(t){return FIELDS[t].label;}),resto=TYPES.filter(function(t){return dc.nuovi.indexOf(t)<0;}).map(function(t){return FIELDS[t].label;});
+  var msg='Salvo in '+S.commessa.codice+' · '+meseLabel(M)+': '+lab.join(', ')+(rd?' (sostituiscono quelli già salvati del mese)':'')+'.'+(resto.length?'\nRestano come sono: '+resto.join(', ')+'.':'')+
     (dc.fatte.length?'\n\nCorrezioni confermate:\n'+dc.fatte.map(function(f){return '• '+f.tipo+' – '+f.titolo+' ('+f.n+')';}).join('\n'):'\n\nNessuna correzione applicata.');
   ask('Conferma import',msg,'💾 Salva').then(function(ok){
     if(!ok)return;
     var b=$('btnSalvaImp');b.disabled=true;b.textContent='⏳ Salvataggio…';
     var p=Promise.resolve();
-    TYPES.forEach(function(t){
+    dc.nuovi.forEach(function(t){
       var tab=DATI_TAB[t];
       p=p.then(function(){return DB.deleteWhere(tab,'mese',M);}).then(function(){return DB.append(tab,dc.dati[t].map(function(r){return Object.assign({mese:M},r);}));});
     });
     var R=calcola(M,dc.dati,S.listino,jsonP(rd&&rd.quantita_manuali,{}),param('iva',22));
-    var files=uniqVals(TYPES.filter(function(t){return imp.fogli[t];}).map(function(t){return imp.fogli[t].file;})).join(', ');
+    var prev=jsonP(rd&&rd.correzioni,{}),fm=prev.files||{};
+    dc.nuovi.forEach(function(t){fm[FIELDS[t].label]=imp.fogli[t].file;});
+    var files=TYPES.filter(function(t){return fm[FIELDS[t].label];}).map(function(t){return FIELDS[t].label+': '+fm[FIELDS[t].label];}).join(' · ');
+    function tieni(l){return (l||[]).filter(function(f){return lab.indexOf(f.tipo)<0;});}
+    var corr={fatte:tieni(prev.fatte).concat(dc.fatte),info:tieni(prev.info).concat(dc.info),files:fm};
     var riga=Object.assign({mese:M,stato:'BOZZA',quantita_manuali:rd?rd.quantita_manuali:'{}',note_righe:rd?rd.note_righe:'{}',chiuso_il:'',chiuso_da:''},snapshot(R),{
-      importato_il:nowIso(),importato_da:uEmail,file_origine:files,correzioni:JSON.stringify({fatte:dc.fatte,info:dc.info}),aggiornato_il:nowIso(),aggiornato_da:uEmail});
+      importato_il:nowIso(),importato_da:uEmail,file_origine:files,correzioni:JSON.stringify(corr),aggiornato_il:nowIso(),aggiornato_da:uEmail});
     return p.then(function(){return DB.upsert('RENDICONTI','mese',riga);}).then(caricaDb).then(function(){
-      logEvent({area:'Import',azione:rd?'Reimport dati mese':'Import dati mese',mese:M,det:{file:files,righe:{giacenza:dc.dati.giacenza.length,vds:dc.dati.vds.length,trasporti:dc.dati.trasporti.length},correzioni:dc.fatte,kpi:R.kpi}});
+      var righeN={};dc.nuovi.forEach(function(t){righeN[t]=dc.dati[t].length;});
+      logEvent({area:'Import',azione:(rd?'Reimport ':'Import ')+lab.join(' + '),mese:M,det:{file:dc.nuovi.map(function(t){return imp.fogli[t].file;}),righe:righeN,correzioni:dc.fatte,kpi:R.kpi}});
       S.imp=null;ricalcola();toast('✓ Dati di '+meseLabel(M)+' salvati');switchSec('Rend');
     });
   }).catch(function(e){toast('✗ '+e.message,'err');var b=$('btnSalvaImp');if(b){b.disabled=false;b.textContent='💾 Conferma e salva';}});
@@ -1274,8 +1332,15 @@ function renderListino(){
       (adm?' Aggiungile con <b>＋ Voce</b>'+(altre.length?' oppure parti da quello di un\'altra commessa e poi cambia codici e tariffe: <select class="fc sm" id="lstDa">'+altre.map(function(c){return '<option>'+esc(c.codice)+'</option>';}).join('')+'</select> <button class="ba bghost" onclick="copiaListino()">⧉ Copia voci</button>':'')+'.':' Chiedi a un admin di configurarlo.')+'</div>';
   }
   h+='<div class="panel"><div class="pb" style="overflow-x:auto"><table class="tbl" id="lstT"><thead><tr><th>Ord.</th><th>Codice</th><th>Descrizione</th><th>U.M.</th><th class="n">Tariffa €</th><th>Quantità da</th><th>SteNolo</th><th>Sezione</th><th>Attiva</th><th>Note</th>'+(adm?'<th></th>':'')+'</tr></thead><tbody></tbody></table></div></div>';
-  h+='<div class="row" style="margin-top:12px"><span class="muted" style="font-size:12px">IVA %</span><input class="fc num sm" id="lstIva" type="number" step="any" value="'+esc(param('iva',22))+'" '+(adm?'':'disabled')+'>'+
-    (adm?'<button class="ba bghost" onclick="lstAdd()">＋ Voce</button><span style="flex:1"></span><button class="ba bghost" onclick="renderListino()">↺ Annulla modifiche</button><button class="ba bacc" onclick="salvaListino()">💾 Salva listino</button>':'')+'</div>';
+  if(adm)h+='<div class="row" style="margin-top:12px"><button class="ba bghost" onclick="lstAdd()">＋ Voce</button></div>';
+  // parametri della commessa: IVA, filtro cliente sui VDS, dati della prefattura
+  h+='<div class="panel" style="margin-top:14px"><div class="ph"><span class="pt">Parametri della commessa</span><span class="pd">Valgono solo per '+esc(S.commessa.codice)+'</span></div><div class="pb" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px">'+
+    PARAM_DEF.map(function(d){
+      var v=param(d.k),dis=adm?'':' disabled';
+      return '<label style="display:flex;flex-direction:column;gap:4px;font-size:11px;color:var(--muted)"><b style="color:var(--subtle);font-size:12px">'+esc(d.label)+'</b>'+
+        (d.area?'<textarea class="fc sm" rows="3" data-par="'+d.k+'"'+dis+'>'+esc(v)+'</textarea>':'<input class="fc sm'+(d.num?' num':'')+'" style="width:'+(d.num?'90px':'100%')+'" data-par="'+d.k+'" value="'+esc(v)+'"'+dis+'>')+esc(d.desc)+'</label>';
+    }).join('')+'</div></div>';
+  if(adm)h+='<div class="row" style="justify-content:flex-end;margin-top:12px"><button class="ba bghost" onclick="renderListino()">↺ Annulla modifiche</button><button class="ba bacc" onclick="salvaListino()">💾 Salva listino e parametri</button></div>';
   el.innerHTML=h;lstDraw();
 }
 function lstDraw(){
@@ -1308,12 +1373,16 @@ function salvaListino(){
   rows.forEach(function(r){if(!r.codice)err='Ogni voce deve avere un codice';else if(cod[r.codice])err='Codice ripetuto: '+r.codice;cod[r.codice]=1;if(r.fonte==='TRASPORTO'&&!r.nolo)err='La voce '+r.codice+' è un trasporto: indica lo SteNolo da abbinare';});
   var nol={};rows.filter(function(r){return r.fonte==='TRASPORTO'&&r.attiva!=='NO';}).forEach(function(r){if(nol[r.nolo])err='Due voci di trasporto attive con lo stesso SteNolo '+r.nolo+': ogni spedizione verrebbe contata due volte';nol[r.nolo]=1;});
   if(err)return toast(err,'err');
-  var iva=String(parseNum($('lstIva').value)==null?22:parseNum($('lstIva').value));
+  var par={};document.querySelectorAll('[data-par]').forEach(function(x){par[x.getAttribute('data-par')]=x.value.trim();});
+  if(parseNum(par.iva)===null)return toast('IVA non valida','err');
+  par.iva=String(parseNum(par.iva));
   var prima={};S.listino.forEach(function(r){prima[r.codice]=r;});
   var diff=[];rows.forEach(function(r){var p=prima[r.codice];if(!p)diff.push('+ '+r.codice+' '+r.tariffa+'€');else{['descrizione','tariffa','fonte','nolo','sezione','attiva','um'].forEach(function(k){if(String(p[k]||'')!==String(r[k]||''))diff.push(r.codice+'.'+k+': '+(p[k]||'')+' → '+r[k]);});delete prima[r.codice];}});
   Object.keys(prima).forEach(function(k){diff.push('− '+k);});
-  if(String(param('iva',22))!==iva)diff.push('IVA: '+param('iva',22)+' → '+iva);
-  DB.writeAll('LISTINO',rows).then(function(){return DB.writeAll('PARAMETRI',S.param.filter(function(p){return p.chiave!=='iva';}).concat([{chiave:'iva',valore:iva,descrizione:'Aliquota IVA % del riepilogo costi'}]));})
+  PARAM_DEF.forEach(function(d){if(String(param(d.k))!==par[d.k])diff.push(d.label+': '+param(d.k)+' → '+par[d.k]);});
+  var keys=PARAM_DEF.map(function(d){return d.k;});
+  var nuoviPar=S.param.filter(function(p){return keys.indexOf(p.chiave)<0;}).concat(PARAM_DEF.map(function(d){return {chiave:d.k,valore:par[d.k],descrizione:d.desc};}));
+  DB.writeAll('LISTINO',rows).then(function(){return DB.writeAll('PARAMETRI',nuoviPar);})
   .then(caricaDb).then(function(){ricalcola();renderListino();toast('✓ Listino salvato');logEvent({area:'Listino',azione:'Listino modificato',det:diff.length?diff:'nessuna differenza'});})
   .catch(function(e){toast('✗ '+e.message,'err');});
 }
@@ -1488,6 +1557,78 @@ function esportaExcel(){
   logEvent({area:'Export',azione:'Export Excel',mese:M});
 }
 function stampa(){if(S.sec!=='Rend')switchSec('Rend');setTimeout(function(){window.print();},150);logEvent({area:'Export',azione:'Stampa / PDF',mese:S.M});}
+
+// ═══════════════════════════════════════════════════════════
+//  PREFATTURA / PROFORMA — documento per la validazione del cliente (stampa o "Salva come PDF")
+// ═══════════════════════════════════════════════════════════
+function prefattura(){
+  var R=S.R;if(!R||!R.righe.length)return toast('Nessuna voce di listino per questa commessa','err');
+  var rd=rendDi(S.M)||{},C=S.commessa,noteR=jsonP(rd.note_righe,{}),p=S.M.split('-');
+  var nDoc='PF-'+C.codice+'-'+S.M,oggi=new Date().toLocaleDateString('it-IT');
+  // in prefattura vanno solo le voci con quantità (le altre si vedono nel rendiconto)
+  var righe=R.righe.filter(function(r){return num0(r.qta);});
+  function num0(v){return Math.abs(num(v))>0.0000001;}
+  function riga(r){
+    var rif=noteR[r.codice]||(r.fonte==='MANUALE'?'':r.auto);
+    return '<tr><td class="mono" style="font-family:var(--ffm);font-size:10.5px">'+esc(r.codice)+'</td><td>'+esc(r.descrizione)+(rif?'<div class="pf-rif">'+esc(rif)+'</div>':'')+'</td><td class="n">'+fN(r.qta)+'</td><td>'+esc(r.um)+'</td><td class="n">'+fE(r.tariffa)+'</td><td class="n">'+fE(r.valore)+'</td></tr>';
+  }
+  var std=righe.filter(function(r){return r.sezione!=='EXTRA';}),ext=righe.filter(function(r){return r.sezione==='EXTRA';});
+  var h='<div class="pf" id="pfRoot">'+
+    '<div class="pf-top"><div><img class="pf-logo" id="pfLogo" src="'+esc(CFG.LOGO)+'" alt="ATS"></div>'+
+    '<div class="pf-tit"><h1>PREFATTURA / PROFORMA</h1><div>N. <b>'+esc(nDoc)+'</b> del '+esc(oggi)+'</div><div>Commessa <b>'+esc(C.codice)+'</b></div></div></div>'+
+    '<div class="pf-parti"><div class="pf-box"><b class="l">Emittente</b>'+esc(param('pf_emittente'))+'</div><div class="pf-box"><b class="l">Cliente</b>'+esc(param('pf_cliente'))+'</div></div>'+
+    '<div class="pf-per">Periodo di riferimento: <b>'+esc(meseLabel(S.M))+'</b> (dal 01/'+p[1]+'/'+p[0]+' al '+fmtD(R.fine)+') · Servizi logistici di magazzino e trasporto</div>'+
+    '<table><thead><tr><th>Codice</th><th>Descrizione servizio</th><th class="n">Quantità</th><th>U.M.</th><th class="n">Prezzo unit.</th><th class="n">Importo</th></tr></thead><tbody>'+
+    std.map(riga).join('')+(std.length?'<tr class="sub"><td></td><td colspan="4">Totale servizi standard &amp; trasporti</td><td class="n">'+fE(R.totStd)+'</td></tr>':'')+
+    ext.map(riga).join('')+(ext.length?'<tr class="sub"><td></td><td colspan="4">Totale servizi extra</td><td class="n">'+fE(R.totExtra)+'</td></tr>':'')+
+    '<tr class="tot"><td></td><td colspan="4">Imponibile</td><td class="n">'+fE(R.imponibile)+'</td></tr>'+
+    '<tr><td></td><td colspan="4">IVA '+fN(R.aliquota)+'%</td><td class="n">'+fE(R.ivaVal)+'</td></tr>'+
+    '<tr class="grand"><td></td><td colspan="4">Totale documento</td><td class="n">'+fE(R.totale)+'</td></tr></tbody></table>'+
+    (param('pf_note')?'<div class="pf-nota">'+esc(param('pf_note'))+'</div>':'')+
+    '<div class="pf-val"><div>Per validazione del cliente (timbro e firma)</div><div>Data</div><div>Eventuali osservazioni</div></div>'+
+    '<div class="pf-foot"><span>Generato da WMS Hub · Rendicontazione il '+esc(new Date().toLocaleString('it-IT'))+'</span><span>Rendiconto '+(rd.stato==='CHIUSO'?'chiuso':'in bozza')+'</span></div></div>';
+  $('pfDoc').innerHTML=h;
+  var img=$('pfLogo'),fatto=false,colFisso=/^#?[0-9a-f]{6}$/i.test(param('pf_colore')||'');
+  pfColore(colFisso?param('pf_colore'):'#1d4ed8');
+  function vai(){
+    if(fatto)return;fatto=true;
+    document.body.classList.add('pf-print');
+    var fine=function(){document.body.classList.remove('pf-print');window.removeEventListener('afterprint',fine);};
+    window.addEventListener('afterprint',fine);
+    setTimeout(function(){window.print();setTimeout(fine,1500);},60);
+  }
+  img.onload=function(){if(!colFisso){var c=coloreLogo(img);if(c)pfColore(c);}vai();};
+  img.onerror=function(){img.outerHTML='<div class="pf-logo-fb">ATS</div>';vai();};
+  if(img.complete&&img.naturalWidth)vai();
+  setTimeout(vai,2500); // il logo non arriva: si stampa comunque
+  logEvent({area:'Export',azione:'Prefattura / proforma',mese:S.M,det:nDoc+' · imponibile '+R.imponibile});
+}
+
+// colori della prefattura da un colore base: scuro per titoli, chiaro per i fondi
+function pfColore(hex){
+  hex=String(hex).replace('#','');var c=[0,2,4].map(function(i){return parseInt(hex.substr(i,2),16);});
+  function mix(t,f){return 'rgb('+c.map(function(v){return Math.round(v+(t-v)*f);}).join(',')+')';}
+  var el=$('pfRoot');if(!el)return;
+  el.style.setProperty('--pfc','#'+hex);el.style.setProperty('--pfd',mix(0,.35));el.style.setProperty('--pfl',mix(255,.92));el.style.setProperty('--pfb',mix(255,.7));
+}
+// colore principale del logo: tinta più frequente tra i pixel colorati (esclusi bianco, nero e grigi)
+function coloreLogo(img){
+  try{
+    var cv=document.createElement('canvas'),N=64;cv.width=N;cv.height=N;
+    var cx=cv.getContext('2d');cx.drawImage(img,0,0,N,N);
+    var d=cx.getImageData(0,0,N,N).data,bin={};
+    for(var i=0;i<d.length;i+=4){
+      if(d[i+3]<200)continue;
+      var r=d[i],g=d[i+1],b=d[i+2],mx=Math.max(r,g,b),mn=Math.min(r,g,b);
+      if(mx<50||mx>250&&mn>200||(mx-mn)/mx<.35)continue;
+      var h;if(mx===r)h=((g-b)/(mx-mn)+6)%6;else if(mx===g)h=(b-r)/(mx-mn)+2;else h=(r-g)/(mx-mn)+4;
+      var k=Math.floor(h*6);(bin[k]=bin[k]||{n:0,r:0,g:0,b:0});bin[k].n++;bin[k].r+=r;bin[k].g+=g;bin[k].b+=b;
+    }
+    var best=null;Object.keys(bin).forEach(function(k){if(!best||bin[k].n>best.n)best=bin[k];});
+    if(!best||best.n<20)return null;
+    return '#'+[best.r,best.g,best.b].map(function(v){return ('0'+Math.round(v/best.n).toString(16)).slice(-2);}).join('');
+  }catch(e){return null;} // logo non leggibile: resta il blu di base
+}
 
 </script>
 </body>
