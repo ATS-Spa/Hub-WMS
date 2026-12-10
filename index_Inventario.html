@@ -804,7 +804,7 @@ const CFG = {
 
 // Database di una commessa: un file, un foglio per tabella, riga 1 = intestazioni
 const SCHEMA = {
-  GIACENZA: ['id_riga', 'po_nr', 'cdc', 'cod_sap', 'descrizione', 'ser_sn', 'stato', 'ubicazioni', 'wms_code', 'riscontro_seriale_f', 'part_number', 'qta', 'match', 'note', 'seriale_riscontrato', 'operatore', 'timestamp'],
+  GIACENZA: ['id_riga', 'po_nr', 'cdc', 'cod_sap', 'descrizione', 'ser_sn', 'stato', 'ubicazioni', 'wms_code', 'riscontro_seriale_f', 'part_number', 'qta', 'match', 'note', 'seriale_riscontrato', 'operatore', 'timestamp', 'NrDdtForn', 'Mittente', 'DataCarico', 'DataRicezione'],
   INVENTARIO: ['id', 'timestamp', 'operatore', 'operatore_email', 'cod_sap', 'descrizione', 'ubicazione', 'seriale_atteso', 'seriale_riscontrato', 'match', 'qta', 'wms_code', 'cdc', 'po_nr', 'part_number', 'id_riga_giacenza', 'note', 'stato', 'ser_sn', 'annullato', 'annullato_da', 'annullato_il'],
   LOG: ['timestamp', 'utente_email', 'utente_nome', 'azione', 'entita', 'chiave', 'dettaglio']
 };
@@ -817,7 +817,7 @@ const SCHEMA_CONF = {
 };
 
 // Colonne del template di import giacenza (le altre colonne di GIACENZA le gestisce il modulo)
-const IMPORT_COLS = ['id_riga', 'po_nr', 'cdc', 'cod_sap', 'descrizione', 'ser_sn', 'stato', 'ubicazioni', 'wms_code', 'riscontro_seriale_f', 'part_number', 'qta', 'note'];
+const IMPORT_COLS = ['id_riga', 'po_nr', 'cdc', 'cod_sap', 'descrizione', 'ser_sn', 'stato', 'ubicazioni', 'wms_code', 'riscontro_seriale_f', 'part_number', 'qta', 'note', 'NrDdtForn', 'Mittente', 'DataCarico', 'DataRicezione'];
 const IMPORT_EXAMPLE_SERIAL = 'SN-ESEMPIO-0001';
 // Chiave univoca di ogni tabella (le righe si trovano sempre per chiave, mai per posizione)
 const DB_KEYS = {
@@ -1759,7 +1759,11 @@ function normalizeGiacenza(data) {
     inventariato: false,
     Match: item.match || '',
     'Qtà': item.qta !== '' && item.qta != null && !isNaN(Number(item.qta)) ? Number(item.qta) : 1,
-    Note: item.note || ''
+    Note: item.note || '',
+    NrDdtForn: item.NrDdtForn || '',
+    Mittente: item.Mittente || '',
+    DataCarico: item.DataCarico || '',
+    DataRicezione: item.DataRicezione || ''
   }));
 }
 function normalizeStorico(data) {
@@ -3379,6 +3383,15 @@ function Dashboard(_ref6) {
         return;
       }
 
+      // Dati di carico (DDT, mittente, date) letti dalla giacenza tramite id riga
+      let giacExp = appCache.giacenza;
+      if (!giacExp || giacExp.length === 0) {
+        const rg = await api('getGiacenza');
+        giacExp = rg.data;
+        appCache.giacenza = giacExp;
+      }
+      const gMapExp = new Map(giacExp.map(g => [String(g.ID_Riga), g]));
+
       // Prepara dati per Excel
       const excelData = storico.map(item => ({
         'ID Riga Giacenza': item.id_riga_giacenza || '',
@@ -3396,7 +3409,11 @@ function Dashboard(_ref6) {
         'Part Number': item.PartNumber || '',
         'WMS Code': item.WMSCode || '',
         'Match': item.Match || '',
-        'Note': item.Note || ''
+        'Note': item.Note || '',
+        'NrDdtForn': (gMapExp.get(String(item.id_riga_giacenza)) || {}).NrDdtForn || '',
+        'Mittente': (gMapExp.get(String(item.id_riga_giacenza)) || {}).Mittente || '',
+        'DataCarico': (gMapExp.get(String(item.id_riga_giacenza)) || {}).DataCarico || '',
+        'DataRicezione': (gMapExp.get(String(item.id_riga_giacenza)) || {}).DataRicezione || ''
       }));
 
       // Crea foglio Excel
@@ -3467,7 +3484,7 @@ function Dashboard(_ref6) {
         wch: 30
       } // Note
       ];
-      ws['!cols'] = colWidths;
+      ws['!cols'] = colWidths.concat([{ wch: 16 }, { wch: 28 }, { wch: 13 }, { wch: 13 }]);
 
       // Crea workbook
       const wb = XLSX.utils.book_new();
@@ -3520,7 +3537,11 @@ function Dashboard(_ref6) {
         'Part Number': item.PartNumber || '',
         'WMS Code': item.WMSCode || '',
         'Qtà': item['Qtà'] || 1,
-        'Note': item.Note || ''
+        'Note': item.Note || '',
+        'NrDdtForn': item.NrDdtForn || '',
+        'Mittente': item.Mittente || '',
+        'DataCarico': item.DataCarico || '',
+        'DataRicezione': item.DataRicezione || ''
       }));
 
       // Crea foglio Excel
@@ -3579,7 +3600,7 @@ function Dashboard(_ref6) {
         wch: 30
       } // Note
       ];
-      ws['!cols'] = colWidths;
+      ws['!cols'] = colWidths.concat([{ wch: 16 }, { wch: 28 }, { wch: 13 }, { wch: 13 }]);
 
       // Crea workbook
       const wb = XLSX.utils.book_new();
@@ -5331,7 +5352,7 @@ function ModeLista(_ref0) {
     _useState102 = _slicedToArray(_useState101, 2),
     editingNote = _useState102[0],
     setEditingNote = _useState102[1];
-  const _useState103 = useState(50),
+  const _useState103 = useState(PAGE_INIT),
     _useState104 = _slicedToArray(_useState103, 2),
     displayCount = _useState104[0],
     setDisplayCount = _useState104[1];
@@ -5362,8 +5383,8 @@ function ModeLista(_ref0) {
       return acc;
     }, []);
     setFilteredData(filtered);
-    setDisplayCount(50);
-    setHasMore(filtered.length > 50);
+    setDisplayCount(PAGE_INIT);
+    setHasMore(filtered.length > PAGE_INIT);
     setShowFilters(false);
   };
   const _useState111 = useState({}),
@@ -5391,7 +5412,7 @@ function ModeLista(_ref0) {
         setGiacenza(appCache.giacenza);
         const notInventoried = appCache.giacenza.filter(i => !i.inventariato);
         setFilteredData(notInventoried);
-        setHasMore(notInventoried.length > 50);
+        setHasMore(notInventoried.length > PAGE_INIT);
         setLoading(false);
         return;
       }
@@ -5402,7 +5423,7 @@ function ModeLista(_ref0) {
         setGiacenza(res.data);
         const notInventoried = res.data.filter(i => !i.inventariato);
         setFilteredData(notInventoried);
-        setHasMore(notInventoried.length > 50);
+        setHasMore(notInventoried.length > PAGE_INIT);
         appCache.giacenza = res.data;
       } catch (err) {
         alert('Errore caricamento: ' + err.message);
@@ -5457,7 +5478,7 @@ function ModeLista(_ref0) {
     }, loadingProgress));
   }
   const loadMore = () => {
-    const newCount = displayCount + 50;
+    const newCount = displayCount + PAGE_STEP;
     setDisplayCount(newCount);
     setHasMore(filteredData.length > newCount);
   };
@@ -6262,7 +6283,7 @@ function ModeLista(_ref0) {
     onClick: () => {
       setFilters({});
       setFilteredData(giacenza.filter(i => !i.inventariato));
-      setDisplayCount(50);
+      setDisplayCount(PAGE_INIT);
       setHasMore(true);
       setShowFilters(false);
     },
@@ -6324,8 +6345,9 @@ function ModeLista(_ref0) {
     className: "px-3 py-2"
   }, /*#__PURE__*/React.createElement("input", {
     type: "checkbox",
-    onChange: e => setSelected(e.target.checked ? displayedData : []),
-    checked: selected.length === displayedData.length && displayedData.length > 0
+    onChange: e => setSelected(e.target.checked ? filteredData : []),
+    title: "Seleziona tutti i " + filteredData.length + " articoli filtrati",
+    checked: selected.length === filteredData.length && filteredData.length > 0
   })), /*#__PURE__*/React.createElement("th", {
     className: `px-3 py-2 text-left font-semibold ${!visibleColumns.poNr ? 'col-hidden' : ''}`
   }, "Po Nr"), /*#__PURE__*/React.createElement("th", {
@@ -6502,12 +6524,10 @@ function ModeLista(_ref0) {
       }));
     },
     className: "text-blue-500 hover:text-blue-700"
-  }, /*#__PURE__*/React.createElement(Icons.Edit, null)))))))))), hasMore && /*#__PURE__*/React.createElement("div", {
-    className: "text-center"
-  }, /*#__PURE__*/React.createElement("button", {
-    onClick: loadMore,
-    className: "bg-blue-500 text-white px-6 py-3 rounded-lg hover:bg-blue-600 font-medium"
-  }, "Carica altri 50 articoli")));
+  }, /*#__PURE__*/React.createElement(Icons.Edit, null)))))))))), hasMore && /*#__PURE__*/React.createElement(ScrollSentinel, {
+    onMore: loadMore,
+    count: displayCount
+  }));
 }
 
 // ============================================
@@ -6598,7 +6618,7 @@ function Storico(_ref1) {
     _useState146 = _slicedToArray(_useState145, 2),
     lastSelectedIndex = _useState146[0],
     setLastSelectedIndex = _useState146[1];
-  const _useState147 = useState(50),
+  const _useState147 = useState(PAGE_INIT),
     _useState148 = _slicedToArray(_useState147, 2),
     displayCount = _useState148[0],
     setDisplayCount = _useState148[1];
@@ -6625,8 +6645,8 @@ function Storico(_ref1) {
       return acc;
     }, []);
     setFilteredData(filtered);
-    setDisplayCount(50);
-    setHasMore(filtered.length > 50);
+    setDisplayCount(PAGE_INIT);
+    setHasMore(filtered.length > PAGE_INIT);
     setShowFilters(false);
   };
   useEffect(() => {
@@ -6721,7 +6741,7 @@ function Storico(_ref1) {
   }, [filteredData, displayCount]);
   const displayedData = filteredData.slice(0, displayCount);
   const loadMore = () => {
-    const newCount = displayCount + 50;
+    const newCount = displayCount + PAGE_STEP;
     setDisplayCount(newCount);
     setHasMore(filteredData.length > newCount);
   };
@@ -7814,12 +7834,10 @@ function Storico(_ref1) {
     className: "text-red-600 font-bold"
   }, "\u2717")))))))), /*#__PURE__*/React.createElement("p", {
     className: "text-gray-600"
-  }, "Visualizzati: ", /*#__PURE__*/React.createElement("strong", null, filteredData.length), " di ", /*#__PURE__*/React.createElement("strong", null, storico.length), " riscontri"), hasMore && /*#__PURE__*/React.createElement("div", {
-    className: "text-center"
-  }, /*#__PURE__*/React.createElement("button", {
-    onClick: loadMore,
-    className: "bg-blue-500 text-white px-6 py-3 rounded-lg hover:bg-blue-600 font-medium"
-  }, "Carica altri 50 articoli")));
+  }, "Visualizzati: ", /*#__PURE__*/React.createElement("strong", null, filteredData.length), " di ", /*#__PURE__*/React.createElement("strong", null, storico.length), " riscontri"), hasMore && /*#__PURE__*/React.createElement(ScrollSentinel, {
+    onMore: loadMore,
+    count: displayCount
+  }));
 }
 
 // ============================================
@@ -7975,7 +7993,11 @@ const IMPORT_ALIASES = {
   riscontro_seriale_f: ['riscontroserialef', 'serialeatteso', 'seriale', 'serialnumber', 'sn', 'lotto'],
   part_number: ['partnumber', 'pn'],
   qta: ['qta', 'quantita', 'qty'],
-  note: ['note', 'nota']
+  note: ['note', 'nota'],
+  NrDdtForn: ['nrddtforn', 'nrddt', 'ddt', 'ddtfornitore', 'numeroddt'],
+  Mittente: ['mittente', 'fornitore'],
+  DataCarico: ['datacarico', 'datacaricamento'],
+  DataRicezione: ['dataricezione', 'datariceviment']
 };
 const normHdr = h => String(h || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]/g, '');
 function mapImportHeader(h) {
@@ -7985,12 +8007,261 @@ function mapImportHeader(h) {
   }
   return null;
 }
-function normSerSN(v) {
-  const s = String(v || '').trim().toUpperCase();
-  if (['SI', 'SÌ', 'S', 'YES', 'Y', '1', 'TRUE', 'X'].includes(s)) return 'Sì';
-  if (s === '') return 'No';
-  return 'No';
+// ==== SCROLL INFINITO
+const PAGE_INIT = 200;   // righe mostrate subito
+const PAGE_STEP = 200;   // righe aggiunte a ogni scroll
+function ScrollSentinel(props) {
+  const ref = useRef(null);
+  const cb = useRef(props.onMore);
+  cb.current = props.onMore;
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    // parte a 1500px dal fondo: le righe sono già pronte quando ci si arriva
+    const io = new IntersectionObserver(es => {
+      if (es[0].isIntersecting) cb.current();
+    }, { rootMargin: '1500px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [props.count]);
+  return React.createElement('div', { ref, className: 'text-center py-4 text-xs text-gray-400' }, React.createElement('button', {
+    onClick: () => cb.current(),
+    className: 'underline hover:text-gray-600'
+  }, props.label || 'Carico altre righe… (clicca se non parte)'));
 }
+// ==== IMPORT ANALISI START
+const IMPORT_DATE_COLS = ['DataCarico', 'DataRicezione'];
+const IMPORT_CODE_COLS = ['cod_sap', 'wms_code', 'riscontro_seriale_f', 'part_number'];
+const IMPORT_STATI = ['NUOVO', 'USATO', 'ROTTAME', 'IN ATTESA ISTRUZIONI'];
+const XL_ERR = /^#(N\/A|REF!|VALUE!|DIV\/0!|NAME\?|NUM!|NULL!|GETTING_DATA)$/i;
+const SER_SI = ['SI', 'SÌ', 'S', 'YES', 'Y', '1', 'TRUE', 'X'];
+const SER_NO = ['NO', 'N', '0', 'FALSE'];
+function serSNInfo(v) {
+  const s = String(v == null ? '' : v).trim().toUpperCase();
+  if (SER_SI.includes(s)) return { val: 'Sì', stato: 'ok' };
+  if (SER_NO.includes(s)) return { val: 'No', stato: 'ok' };
+  if (s === '') return { val: 'No', stato: 'vuoto' };
+  return { val: 'No', stato: 'sconosciuto' };
+}
+function normSerSN(v) {
+  return serSNInfo(v).val;
+}
+const pad2 = n => String(n).padStart(2, '0');
+// raw: numero seriale Excel oppure testo. Restituisce { v: 'gg/mm/aaaa', stato, k }
+function parseDataImport(raw) {
+  if (raw == null || typeof raw === 'string' && raw.trim() === '') return { v: '', stato: 'vuota' };
+  let y, m, d;
+  if (typeof raw === 'number') {
+    const p = XLSX.SSF.parse_date_code(raw);
+    if (!p) return { v: '', stato: 'invalida' };
+    y = p.y; m = p.m; d = p.d;
+  } else {
+    const s = String(raw).trim();
+    let mm = s.match(/^(\d{1,2})[\/\-.](\d{1,2})[\/\-.](\d{4})(?:\s.*)?$/);
+    if (mm) { d = +mm[1]; m = +mm[2]; y = +mm[3]; }
+    else {
+      mm = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T\s].*)?$/);
+      if (!mm) return { v: '', stato: 'invalida' };
+      y = +mm[1]; m = +mm[2]; d = +mm[3];
+    }
+  }
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  if (!(y >= 1990 && y <= 2100) || dt.getUTCFullYear() !== y || dt.getUTCMonth() !== m - 1 || dt.getUTCDate() !== d) return { v: '', stato: 'invalida' };
+  return { v: pad2(d) + '/' + pad2(m) + '/' + y, stato: 'ok', k: y * 10000 + m * 100 + d };
+}
+const normSap = v => String(v == null ? '' : v).trim().toUpperCase().replace(/^0+/, '');
+const listaId = ids => ids.slice(0, 6).join(', ') + (ids.length > 6 ? ' … (+' + (ids.length - 6) + ')' : '');
+const SEZIONI_ORDINE = ['scartate', 'err_excel', 'ser_sn_ko', 'ser_senza_seriale', 'ser_dup_stesso_sap', 'ser_misto', 'stato_ko', 'qta_ko', 'date_ko', 'date_inverse', 'date_future', 'ser_dup_sap_diversi', 'ser_lotti', 'vuoti', 'placeholder', 'codici_num', 'colonne_ignorate'];
+const SEZIONI_DEF = {
+  scartate: ['Righe scartate (NON verranno importate)', 'blocco', 'cod_sap mancante, id_riga duplicato nel file o già presente in giacenza.'],
+  err_excel: ['Celle con errore Excel (#N/A, #REF!…)', 'attenzione', 'La cella viene importata VUOTA. Controlla il file di origine (formule rotte).'],
+  ser_sn_ko: ['ser_sn non riconosciuto o vuoto', 'attenzione', 'Valori diversi da Sì/No/Y/N/S/X/1/0: la riga viene importata come "No".'],
+  ser_senza_seriale: ['Serializzati (Sì) senza seriale', 'attenzione', 'ser_sn = Sì ma riscontro_seriale_f vuoto: lo Scanner non potrà trovarli.'],
+  ser_dup_stesso_sap: ['Seriale serializzato ripetuto con lo STESSO cod_sap', 'attenzione', 'Un seriale con ser_sn = Sì dovrebbe essere unico per codice materiale. Verifica se è un doppione.'],
+  ser_misto: ['Stesso seriale con profilo misto (Sì e No)', 'attenzione', 'Lo stesso seriale compare come serializzato in una riga e non serializzato in un\'altra.'],
+  stato_ko: ['Stato fuori elenco', 'attenzione', 'Valori ammessi: ' + IMPORT_STATI.join(' / ') + '. La riga viene importata col valore trovato.'],
+  qta_ko: ['Quantità anomale', 'attenzione', 'Non numerica (diventa 1) oppure ≤ 0 (resta com\'è).'],
+  date_ko: ['Date non riconosciute', 'attenzione', 'La data viene importata VUOTA. Formati accettati: date Excel, gg/mm/aaaa, aaaa-mm-gg.'],
+  date_inverse: ['DataRicezione precedente a DataCarico', 'attenzione', 'Può essere normale (ricezione fisica prima del carico a sistema), ma verifica che le colonne non siano invertite.'],
+  date_future: ['Date nel futuro', 'attenzione', 'Data successiva a oggi.'],
+  ser_dup_sap_diversi: ['Stesso seriale serializzato con cod_sap DIVERSI', 'info', 'Accettabile: lo Scanner farà scegliere l\'articolo all\'operatore.'],
+  ser_lotti: ['Seriali ripetuti su righe non serializzate (lotti)', 'info', 'Accettabile con ser_sn = No: lo Scanner farà scegliere la riga all\'operatore.'],
+  vuoti: ['Campi vuoti per colonna', 'info', 'Numero di righe valide con la colonna vuota.'],
+  placeholder: ['Segnaposto "-" in NrDdtForn / Mittente', 'info', 'Importati così come sono.'],
+  codici_num: ['Codici salvati come numeri nel file', 'info', 'Se un codice iniziava con 0, Excel può averlo perso. Formatta la colonna come TESTO.'],
+  colonne_ignorate: ['Colonne ignorate / riga di esempio', 'info', 'Intestazioni non riconosciute e righe di esempio scartate.']
+};
+function analizzaGiacenzaFile(aoa, aoaRaw, existingRows, mode, sh) {
+  const hdr = aoa[0];
+  const map = hdr.map(mapImportHeader);
+  const unknownCols = hdr.filter((h, i) => String(h).trim() && !map[i]);
+  if (!map.includes('cod_sap')) throw new Error('Colonna cod_sap non trovata. Usa il template.');
+  const colIdx = {};
+  map.forEach((c, i) => { if (c) colIdx[c] = i; });
+  const rng0 = sh && sh['!ref'] ? XLSX.utils.decode_range(sh['!ref']).s : { r: 0, c: 0 };
+  const S = {};
+  const add = (key, it) => {
+    if (!S[key]) S[key] = { key, titolo: SEZIONI_DEF[key][0], tipo: SEZIONI_DEF[key][1], descr: SEZIONI_DEF[key][2], items: [] };
+    S[key].items.push(it);
+  };
+  const oggi = new Date();
+  const kOggi = oggi.getFullYear() * 10000 + (oggi.getMonth() + 1) * 100 + oggi.getDate();
+  const existing = new Set();
+  const serMap = {};
+  const addSer = (ser, e) => {
+    const k = String(ser == null ? '' : ser).trim().toUpperCase();
+    if (!k) return;
+    (serMap[k] = serMap[k] || []).push(e);
+  };
+  if (mode === 'aggiungi') {
+    existingRows.forEach(e => {
+      existing.add(String(e.ID_Riga).trim());
+      addSer(e.RISCONTROSERIALEF, { src: 'db', id: String(e.ID_Riga), sap: normSap(e.CodSap), sapRaw: e.CodSap, sn: normSerSN(e['SerS/No']) === 'Sì' });
+    });
+  }
+  const rows = [], errors = [];
+  const seenId = new Set();
+  const numCnt = {}, numEx = {};
+  const placeholder = { NrDdtForn: 0, Mittente: 0 };
+  let skippedExample = 0;
+  for (let r = 1; r < aoa.length; r++) {
+    const line = aoa[r];
+    if (!line || !line.some(v => String(v).trim() !== '')) continue;
+    const rawLine = aoaRaw[r] || [];
+    const o = {};
+    map.forEach((col, i) => { if (col) o[col] = String(line[i] == null ? '' : line[i]).trim(); });
+    if (o.riscontro_seriale_f === IMPORT_EXAMPLE_SERIAL) { skippedExample++; continue; }
+    const nr = r + 1;
+    const it = (extra) => Object.assign({ riga: nr, id_riga: o.id_riga || '', cod_sap: o.cod_sap || '', seriale: o.riscontro_seriale_f || '' }, extra);
+    const errCols = {};
+    IMPORT_COLS.forEach(c => {
+      let errTxt = null;
+      if (o[c] != null && XL_ERR.test(o[c])) errTxt = o[c];
+      else if (sh && c in colIdx) {
+        const cell = sh[XLSX.utils.encode_cell({ r: rng0.r + r, c: rng0.c + colIdx[c] })];
+        if (cell && cell.t === 'e') errTxt = cell.w || '#N/A';
+      }
+      if (errTxt) {
+        add('err_excel', it({ dettaglio: c + ': ' + errTxt + ' → vuota' }));
+        errCols[c] = true;
+        o[c] = '';
+      }
+    });
+    const scarta = motivo => {
+      errors.push('Riga ' + nr + ': ' + motivo);
+      add('scartate', it({ dettaglio: motivo }));
+    };
+    if (!o.cod_sap) { scarta('cod_sap mancante'); continue; }
+    if (o.id_riga) {
+      if (seenId.has(o.id_riga)) { scarta('id_riga ' + o.id_riga + ' duplicato nel file'); continue; }
+      if (existing.has(o.id_riga)) { scarta('id_riga ' + o.id_riga + ' già presente in giacenza'); continue; }
+    } else {
+      o.id_riga = genId('G');
+    }
+    seenId.add(o.id_riga);
+    const sn = serSNInfo(o.ser_sn);
+    if (sn.stato !== 'ok') add('ser_sn_ko', it({ dettaglio: sn.stato === 'vuoto' ? 'ser_sn vuoto → No' : 'valore "' + o.ser_sn + '" non riconosciuto → No' }));
+    const serialeSi = sn.val === 'Sì';
+    o.ser_sn = sn.val;
+    if (serialeSi && !o.riscontro_seriale_f) add('ser_senza_seriale', it({ dettaglio: 'ser_sn = Sì senza seriale' }));
+    o.stato = (o.stato || '').toUpperCase();
+    if (o.stato && !IMPORT_STATI.includes(o.stato)) add('stato_ko', it({ dettaglio: 'stato "' + o.stato + '"' }));
+    o.cdc = (o.cdc || '').toUpperCase();
+    const qraw = String(o.qta || '').replace(',', '.');
+    if (qraw === '') o.qta = '1';
+    else if (isNaN(Number(qraw))) { add('qta_ko', it({ dettaglio: 'qta "' + o.qta + '" non numerica → 1' })); o.qta = '1'; }
+    else {
+      if (Number(qraw) <= 0) add('qta_ko', it({ dettaglio: 'qta ' + Number(qraw) + ' (≤ 0)' }));
+      o.qta = String(Number(qraw));
+    }
+    const k = {};
+    IMPORT_DATE_COLS.forEach(c => {
+      if (!(c in colIdx)) return;
+      if (errCols[c]) return;
+      const orig = o[c];
+      const rv = rawLine[colIdx[c]];
+      const p = parseDataImport(rv === '' || rv == null ? orig : rv);
+      if (p.stato === 'invalida') add('date_ko', it({ dettaglio: c + ': valore "' + orig + '" non riconosciuto → vuota' }));
+      o[c] = p.v;
+      k[c] = p.k;
+    });
+    if (k.DataCarico && k.DataRicezione && k.DataRicezione < k.DataCarico) add('date_inverse', it({ dettaglio: 'DataRicezione ' + o.DataRicezione + ' < DataCarico ' + o.DataCarico }));
+    IMPORT_DATE_COLS.forEach(c => { if (k[c] && k[c] > kOggi) add('date_future', it({ dettaglio: c + ' ' + o[c] + ' è nel futuro' })); });
+    IMPORT_CODE_COLS.forEach(c => {
+      if (c in colIdx && typeof rawLine[colIdx[c]] === 'number') {
+        numCnt[c] = (numCnt[c] || 0) + 1;
+        if (!numEx[c]) numEx[c] = nr;
+      }
+    });
+    if (o.NrDdtForn === '-') placeholder.NrDdtForn++;
+    if (o.Mittente === '-') placeholder.Mittente++;
+    addSer(o.riscontro_seriale_f, { src: 'file', riga: nr, id: o.id_riga, sap: normSap(o.cod_sap), sapRaw: o.cod_sap, sn: serialeSi });
+    o.match = '';
+    o.seriale_riscontrato = '';
+    o.operatore = '';
+    o.timestamp = '';
+    rows.push(o);
+  }
+  // ---- analisi seriali ripetuti (file + eventuale giacenza esistente) ----
+  Object.keys(serMap).forEach(ser => {
+    const g = serMap[ser];
+    if (g.length < 2 || !g.some(e => e.src === 'file')) return;
+    const si = g.filter(e => e.sn), no = g.filter(e => !e.sn);
+    const base = { riga: null, id_riga: '', seriale: ser };
+    if (si.length && no.length) add('ser_misto', Object.assign({}, base, { dettaglio: si.length + ' serializzati + ' + no.length + ' non serializzati — id: ' + listaId(g.map(e => e.id)) }));
+    if (si.length) {
+      const bySap = {};
+      si.forEach(e => { (bySap[e.sap] = bySap[e.sap] || []).push(e); });
+      Object.keys(bySap).forEach(sap => {
+        if (bySap[sap].length > 1) add('ser_dup_stesso_sap', Object.assign({}, base, { cod_sap: bySap[sap][0].sapRaw, dettaglio: bySap[sap].length + ' righe serializzate con lo stesso cod_sap' + (bySap[sap].some(e => e.src === 'db') ? ' (anche già in giacenza)' : '') + ' — id: ' + listaId(bySap[sap].map(e => e.id)) }));
+      });
+      if (Object.keys(bySap).length > 1) add('ser_dup_sap_diversi', Object.assign({}, base, { dettaglio: Object.keys(bySap).length + ' cod_sap diversi (' + listaId(Object.keys(bySap).map(x => bySap[x][0].sapRaw)) + ') — id: ' + listaId(si.map(e => e.id)) }));
+    } else {
+      add('ser_lotti', Object.assign({}, base, { dettaglio: no.length + ' righe — id: ' + listaId(no.map(e => e.id)) }));
+    }
+  });
+  // ---- riepiloghi per colonna ----
+  ['descrizione', 'po_nr', 'cdc', 'stato', 'ubicazioni', 'wms_code', 'riscontro_seriale_f', 'part_number', 'NrDdtForn', 'Mittente', 'DataCarico', 'DataRicezione'].forEach(c => {
+    if (!(c in colIdx)) { add('vuoti', { riga: null, id_riga: '', cod_sap: '', seriale: '', dettaglio: c + ': colonna non presente nel file' }); return; }
+    const n = rows.filter(x => !x[c]).length;
+    if (n) add('vuoti', { riga: null, id_riga: '', cod_sap: '', seriale: '', dettaglio: c + ': ' + n + ' righe vuote' });
+  });
+  Object.keys(placeholder).forEach(c => { if (placeholder[c]) add('placeholder', { riga: null, id_riga: '', cod_sap: '', seriale: '', dettaglio: c + ': ' + placeholder[c] + ' righe con "-"' }); });
+  Object.keys(numCnt).forEach(c => add('codici_num', { riga: null, id_riga: '', cod_sap: '', seriale: '', dettaglio: c + ': ' + numCnt[c] + ' celle numeriche (prima: riga ' + numEx[c] + ')' }));
+  unknownCols.forEach(c => add('colonne_ignorate', { riga: null, id_riga: '', cod_sap: '', seriale: '', dettaglio: 'Colonna ignorata: ' + c }));
+  if (skippedExample) add('colonne_ignorate', { riga: null, id_riga: '', cod_sap: '', seriale: '', dettaglio: 'Riga di esempio ignorata (' + skippedExample + ')' });
+  const sezioni = SEZIONI_ORDINE.filter(k => S[k] && S[k].items.length).map(k => S[k]);
+  return { rows, errors, sezioni, unknownCols, skippedExample };
+}
+function scaricaReportAnomalie(sezioni) {
+  const wb = XLSX.utils.book_new();
+  const riep = [['Sezione', 'Tipo', 'Voci', 'Descrizione']].concat(sezioni.map(s => [s.titolo, s.tipo, s.items.length, s.descr]));
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(riep), 'RIEPILOGO');
+  sezioni.forEach((s, i) => {
+    const data = [['Riga file', 'id_riga', 'cod_sap', 'Seriale', 'Dettaglio']].concat(s.items.map(it => [it.riga == null ? '' : it.riga, it.id_riga || '', it.cod_sap || '', it.seriale || '', it.dettaglio || '']));
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(data), (i + 1 + '_' + s.key).slice(0, 31));
+  });
+  XLSX.writeFile(wb, 'Anomalie_Import_' + (Auth.user && Auth.user.commessa || 'Inventario') + '.xlsx');
+}
+const ANOM_STILI = {
+  blocco: { box: 'border-red-300 bg-red-50', tit: 'text-red-800', tag: 'SCARTATE' },
+  attenzione: { box: 'border-yellow-300 bg-yellow-50', tit: 'text-yellow-800', tag: 'DA VERIFICARE' },
+  info: { box: 'border-blue-200 bg-blue-50', tit: 'text-blue-800', tag: 'INFORMAZIONI' }
+};
+function AnomalieImport(props) {
+  const sezioni = props.sezioni || [];
+  const h = React.createElement;
+  if (!sezioni.length) return h('p', { className: 'text-sm text-green-700' }, '✅ Nessuna anomalia rilevata.');
+  const nAtt = sezioni.filter(s => s.tipo !== 'info').length;
+  return h('div', { className: 'space-y-2' }, h('div', { className: 'flex items-center gap-3 flex-wrap' }, h('h4', { className: 'font-semibold text-gray-700' }, 'Anomalie per sezione'), h('span', { className: 'text-xs text-gray-500' }, nAtt ? nAtt + ' sezioni da controllare' : 'solo informazioni'), h('button', {
+    onClick: () => scaricaReportAnomalie(sezioni),
+    className: 'text-xs bg-gray-700 text-white px-3 py-1 rounded hover:bg-gray-800'
+  }, '⬇️ Scarica report completo (Excel)')), sezioni.map(s => {
+    const st = ANOM_STILI[s.tipo];
+    return h('details', { key: s.key, open: s.tipo === 'blocco', className: 'border rounded ' + st.box }, h('summary', { className: 'cursor-pointer px-3 py-2 text-sm font-semibold ' + st.tit }, st.tag + ' · ' + s.titolo + ' — ' + s.items.length), h('div', { className: 'px-3 pb-3 space-y-1' }, h('p', { className: 'text-xs text-gray-600' }, s.descr), h('div', { className: 'max-h-64 overflow-y-auto text-xs font-mono bg-white border rounded p-2' }, s.items.slice(0, 100).map((it, i) => h('div', { key: i }, (it.riga != null ? 'Riga ' + it.riga + ' · ' : '') + (it.id_riga ? 'id ' + it.id_riga + ' · ' : '') + (it.seriale ? 'seriale ' + it.seriale + ' · ' : '') + (it.dettaglio || ''))), s.items.length > 100 && h('div', { className: 'text-gray-500' }, '… altre ' + (s.items.length - 100) + ' nel report scaricabile'))));
+  }));
+}
+// ==== IMPORT ANALISI END
 function scaricaTemplateGiacenza() {
   const esempio = {
     id_riga: '',
@@ -8005,15 +8276,19 @@ function scaricaTemplateGiacenza() {
     riscontro_seriale_f: IMPORT_EXAMPLE_SERIAL,
     part_number: 'PN12345',
     qta: 1,
-    note: ''
+    note: '',
+    NrDdtForn: 'DDT 123/2026',
+    Mittente: 'NOME FORNITORE SRL',
+    DataCarico: '15/03/2026',
+    DataRicezione: '14/03/2026'
   };
   const ws = XLSX.utils.json_to_sheet([esempio], {
     header: IMPORT_COLS
   });
   ws['!cols'] = IMPORT_COLS.map(c => ({
-    wch: c === 'descrizione' ? 40 : c === 'note' ? 30 : 18
+    wch: c === 'descrizione' ? 40 : c === 'note' || c === 'Mittente' ? 30 : 18
   }));
-  const istr = [['ISTRUZIONI IMPORT GIACENZA'], [''], ['• Compila il foglio GIACENZA a partire dalla riga 2. Non modificare i nomi delle colonne in riga 1.'], ['• La riga di esempio (seriale ' + IMPORT_EXAMPLE_SERIAL + ') viene ignorata in automatico: puoi anche cancellarla.'], ['• Obbligatorio: cod_sap. Tutto il resto è facoltativo.'], ['• id_riga: se vuoto viene generato dal modulo. Se lo compili deve essere univoco.'], ['• ser_sn: Sì / No (accetta anche SI, S, X, 1).'], ['• stato: NUOVO / USATO / ROTTAME / IN ATTESA ISTRUZIONI.'], ['• cdc: IWT-SPARE / IWT-PASSIVE.'], ['• qta: numero, se vuoto vale 1.'], ['• Formatta come TESTO le colonne con codici che iniziano per 0 (seriali, cod_sap, wms_code), altrimenti Excel toglie gli zeri.'], ['• Accetta anche file esportati dal pulsante "Export DA INVENTARIARE" (intestazioni riconosciute in automatico).']];
+  const istr = [['ISTRUZIONI IMPORT GIACENZA'], [''], ['• Compila il foglio GIACENZA a partire dalla riga 2. Non modificare i nomi delle colonne in riga 1.'], ['• La riga di esempio (seriale ' + IMPORT_EXAMPLE_SERIAL + ') viene ignorata in automatico: puoi anche cancellarla.'], ['• Obbligatorio: cod_sap. Tutto il resto è facoltativo.'], ['• id_riga: è la chiave della giacenza (univoca). Se vuoto viene generato dal modulo. Scanner, inventario e storico lavorano sempre per id_riga.'], ['• ser_sn: Sì / No. Accetta anche Y, S, SI, X, 1 (= Sì) e N, NO, 0 (= No). Altri valori vengono trattati come No e segnalati nell\'anteprima.'], ['• Seriali ripetuti: se ser_sn = No (lotti) lo stesso seriale può stare su più righe. Se ser_sn = Sì è accettato solo con cod_sap diversi (lo Scanner fa scegliere l\'articolo all\'operatore); stesso seriale e stesso cod_sap viene segnalato.'], ['• stato: NUOVO / USATO / ROTTAME / IN ATTESA ISTRUZIONI.'], ['• cdc: IWT-SPARE / IWT-PASSIVE.'], ['• qta: numero, se vuoto vale 1.'], ['• NrDdtForn, Mittente: testo libero (DDT fornitore e mittente della merce).'], ['• DataCarico, DataRicezione: date vere di Excel oppure testo gg/mm/aaaa. Vengono salvate come gg/mm/aaaa. Evita l\'anno a 2 cifre.'], ['• Formatta come TESTO le colonne con codici che iniziano per 0 (seriali, cod_sap, wms_code), altrimenti Excel toglie gli zeri.'], ['• Accetta anche file esportati dal pulsante "Export DA INVENTARIARE" (intestazioni riconosciute in automatico).'], ['• Prima dell\'import viene mostrata un\'anteprima con le anomalie divise per sezione, e puoi scaricarne il report completo.']];
   const ws2 = XLSX.utils.aoa_to_sheet(istr);
   ws2['!cols'] = [{
     wch: 110
@@ -8083,82 +8358,25 @@ function ImportGiacenza(_ref10) {
         raw: false
       });
       if (!aoa.length) throw new Error('File vuoto');
-      const hdr = aoa[0];
-      const map = hdr.map(mapImportHeader);
-      const unknownCols = hdr.filter((h, i) => String(h).trim() && !map[i]);
-      if (!map.includes('cod_sap')) throw new Error('Colonna cod_sap non trovata. Usa il template.');
-      const existing = new Set();
+      const aoaRaw = XLSX.utils.sheet_to_json(sh, {
+        header: 1,
+        defval: '',
+        raw: true
+      });
+      let existingRows = [];
       if (mode === 'aggiungi') {
         const g = await api('getGiacenza', {
           force: true
         });
-        g.data.forEach(i => existing.add(String(i.ID_Riga).trim()));
+        existingRows = g.data;
       }
-      const rows = [],
-        errors = [],
-        warnings = [];
-      const seenId = new Set(),
-        seenSerial = {};
-      let skippedExample = 0;
-      for (let r = 1; r < aoa.length; r++) {
-        const line = aoa[r];
-        if (!line || !line.some(v => String(v).trim() !== '')) continue;
-        const o = {};
-        map.forEach((col, i) => {
-          if (col) o[col] = String(line[i] == null ? '' : line[i]).trim();
-        });
-        if (o.riscontro_seriale_f === IMPORT_EXAMPLE_SERIAL) {
-          skippedExample++;
-          continue;
-        }
-        const nr = r + 1;
-        if (!o.cod_sap) {
-          errors.push(`Riga ${nr}: cod_sap mancante`);
-          continue;
-        }
-        if (o.id_riga) {
-          if (seenId.has(o.id_riga)) {
-            errors.push(`Riga ${nr}: id_riga ${o.id_riga} duplicato nel file`);
-            continue;
-          }
-          if (existing.has(o.id_riga)) {
-            errors.push(`Riga ${nr}: id_riga ${o.id_riga} già presente in giacenza`);
-            continue;
-          }
-        } else {
-          o.id_riga = genId('G');
-        }
-        seenId.add(o.id_riga);
-        o.ser_sn = normSerSN(o.ser_sn);
-        o.stato = (o.stato || '').toUpperCase();
-        o.cdc = (o.cdc || '').toUpperCase();
-        o.qta = o.qta && !isNaN(Number(String(o.qta).replace(',', '.'))) ? String(Number(String(o.qta).replace(',', '.'))) : '1';
-        if (o.riscontro_seriale_f) {
-          const k = o.riscontro_seriale_f.toUpperCase();
-          seenSerial[k] = (seenSerial[k] || 0) + 1;
-        }
-        o.match = '';
-        o.seriale_riscontrato = '';
-        o.operatore = '';
-        o.timestamp = '';
-        rows.push(o);
-      }
-      const dupSerials = Object.keys(seenSerial).filter(k => seenSerial[k] > 1);
-      if (dupSerials.length) warnings.push(`${dupSerials.length} seriali ripetuti nel file (consentito, es. lotti): ${dupSerials.slice(0, 10).join(', ')}${dupSerials.length > 10 ? '…' : ''}`);
-      const senzaSer = rows.filter(o => !o.riscontro_seriale_f).length;
-      if (senzaSer) warnings.push(`${senzaSer} righe senza seriale atteso (non trovabili dallo Scanner, solo da Lista)`);
-      setParsed({
-        rows,
-        errors,
-        warnings,
-        unknownCols,
-        skippedExample
-      });
+      setParsed(analizzaGiacenzaFile(aoa, aoaRaw, existingRows, mode, sh));
     } catch (err) {
       setParsed({
         rows: [],
         errors: [err.message],
-        warnings: [],
+        fatal: err.message,
+        sezioni: [],
         unknownCols: [],
         skippedExample: 0
       });
@@ -8254,16 +8472,12 @@ function ImportGiacenza(_ref10) {
     className: `px-3 py-1 rounded font-bold ${parsed.errors.length ? 'bg-red-100 text-red-700' : 'bg-gray-100 text-gray-600'}`
   }, parsed.errors.length, " scartate"), parsed.skippedExample > 0 && /*#__PURE__*/React.createElement("span", {
     className: "px-3 py-1 rounded bg-gray-100 text-gray-600"
-  }, "riga di esempio ignorata")), parsed.unknownCols.length > 0 && /*#__PURE__*/React.createElement("p", {
-    className: "text-xs text-yellow-700"
-  }, "Colonne ignorate: ", parsed.unknownCols.join(', ')), parsed.warnings.map((w, i) => /*#__PURE__*/React.createElement("p", {
-    key: i,
-    className: "text-xs text-yellow-700"
-  }, "\u26A0\uFE0F ", w)), parsed.errors.length > 0 && /*#__PURE__*/React.createElement("div", {
-    className: "bg-red-50 rounded p-3 max-h-40 overflow-y-auto text-xs text-red-700"
-  }, parsed.errors.slice(0, 200).map((e, i) => /*#__PURE__*/React.createElement("div", {
-    key: i
-  }, e)), parsed.errors.length > 200 && /*#__PURE__*/React.createElement("div", null, "\u2026 altri ", parsed.errors.length - 200)), parsed.rows.length > 0 && /*#__PURE__*/React.createElement("div", {
+  }, "riga di esempio ignorata")), parsed.fatal && /*#__PURE__*/React.createElement("div", {
+    className: "bg-red-50 rounded p-3 text-sm text-red-700"
+  }, parsed.fatal), /*#__PURE__*/React.createElement(AnomalieImport, {
+    sezioni: parsed.sezioni,
+    fileName: fileName
+  }), parsed.rows.length > 0 && /*#__PURE__*/React.createElement("div", {
     className: "overflow-x-auto max-h-80 border rounded"
   }, /*#__PURE__*/React.createElement("table", {
     className: "w-full text-xs"
@@ -8323,7 +8537,7 @@ function LogView(_ref11) {
     _useState186 = _slicedToArray(_useState185, 2),
     data = _useState186[0],
     setData = _useState186[1];
-  const _useState187 = useState(200),
+  const _useState187 = useState(300),
     _useState188 = _slicedToArray(_useState187, 2),
     limit = _useState188[0],
     setLimit = _useState188[1];
@@ -8508,12 +8722,10 @@ function LogView(_ref11) {
     style: {
       maxWidth: '380px'
     }
-  }, r.dettaglio))))))), filtered.length > limit && /*#__PURE__*/React.createElement("div", {
-    className: "text-center"
-  }, /*#__PURE__*/React.createElement("button", {
-    onClick: () => setLimit(limit + 200),
-    className: "bg-blue-500 text-white px-6 py-3 rounded-lg hover:bg-blue-600"
-  }, "Carica altri 200")), detail && /*#__PURE__*/React.createElement("div", {
+  }, r.dettaglio))))))), filtered.length > limit && /*#__PURE__*/React.createElement(ScrollSentinel, {
+    onMore: () => setLimit(l => l + 300),
+    count: limit
+  }), detail && /*#__PURE__*/React.createElement("div", {
     className: "modal-overlay",
     onClick: () => setDetail(null)
   }, /*#__PURE__*/React.createElement("div", {
@@ -8570,7 +8782,7 @@ function DatabaseView(_ref12) {
     _useState208 = _slicedToArray(_useState207, 2),
     showAnnullati = _useState208[0],
     setShowAnnullati = _useState208[1];
-  const _useState209 = useState(100),
+  const _useState209 = useState(300),
     _useState210 = _slicedToArray(_useState209, 2),
     limit = _useState210[0],
     setLimit = _useState210[1];
@@ -8630,7 +8842,7 @@ function DatabaseView(_ref12) {
   };
   useEffect(() => {
     setSel(new Set());
-    setLimit(100);
+    setLimit(300);
     setFField('');
     setFValue('');
     setXl(null);
@@ -8966,7 +9178,7 @@ function DatabaseView(_ref12) {
     value: q,
     onChange: e => {
       setQ(e.target.value);
-      setLimit(100);
+      setLimit(300);
     },
     placeholder: "Cerca in tutte le colonne...",
     className: "px-3 py-2 border rounded flex-1 min-w-[200px]"
@@ -9171,12 +9383,10 @@ function DatabaseView(_ref12) {
       className: "px-2 py-1 whitespace-nowrap",
       title: String(r[c] || '')
     }, String(r[c] || '').length > 40 ? String(r[c]).slice(0, 40) + '…' : String(r[c] || ''))));
-  })))), filtered.length > limit && /*#__PURE__*/React.createElement("div", {
-    className: "text-center"
-  }, /*#__PURE__*/React.createElement("button", {
-    onClick: () => setLimit(limit + 200),
-    className: "bg-blue-500 text-white px-6 py-3 rounded-lg hover:bg-blue-600"
-  }, "Carica altri 200")), edit && /*#__PURE__*/React.createElement("div", {
+  })))), filtered.length > limit && /*#__PURE__*/React.createElement(ScrollSentinel, {
+    onMore: () => setLimit(l => l + 300),
+    count: limit
+  }), edit && /*#__PURE__*/React.createElement("div", {
     className: "modal-overlay",
     onClick: () => !busy && setEdit(null)
   }, /*#__PURE__*/React.createElement("div", {
