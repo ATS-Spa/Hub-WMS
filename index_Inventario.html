@@ -2931,7 +2931,7 @@ function App() {
   if (!user) {
     return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(AuthScreen, {
       auth: auth
-    }), /*#__PURE__*/React.createElement(ProtectModal, null));
+    }), /*#__PURE__*/React.createElement(ProtectModal, null), /*#__PURE__*/React.createElement(MappaModal, null));
   }
   const nav = (view, icon, label, reload) => /*#__PURE__*/React.createElement(NavButton, {
     icon: icon,
@@ -3021,7 +3021,7 @@ function App() {
     onImported: reloadData
   }), currentView === 'admin' && user.isAdmin && /*#__PURE__*/React.createElement(AdminView, {
     user: user
-  })), /*#__PURE__*/React.createElement(ProtectModal, null));
+  })), /*#__PURE__*/React.createElement(ProtectModal, null), /*#__PURE__*/React.createElement(MappaModal, null));
 }
 function NavButton(_ref4) {
   let icon = _ref4.icon,
@@ -8120,6 +8120,102 @@ function AnteprimaVerifica(props) {
     className: 'flex-1 bg-gray-500 text-white py-3 rounded-lg font-semibold hover:bg-gray-600'
   }, 'Annulla'))));
 }
+// ==== MAPPATURA COLONNE
+// Popup per associare le colonne di un Excel ai campi del modulo. Compare solo se serve
+// (campo obbligatorio mancante, colonne non riconosciute, due colonne sullo stesso campo).
+// Le scelte diverse dal riconoscimento automatico vengono ricordate nel browser, per commessa.
+let _mapSetter = null;
+function askMappatura(opts) {
+  return new Promise(res => {
+    if (!_mapSetter) { res(null); return; }
+    _mapSetter(Object.assign({}, opts, { res }));
+  });
+}
+function memMappaGet(ctx) {
+  try { return JSON.parse(localStorage.getItem('inv_map_' + ctx) || '{}') || {}; } catch (e) { return {}; }
+}
+function memMappaSet(ctx, obj) {
+  try { localStorage.setItem('inv_map_' + ctx, JSON.stringify(obj)); } catch (e) {}
+}
+function campioniColonne(aoa, nCols) {
+  const out = [];
+  for (let c = 0; c < nCols; c++) {
+    const v = [];
+    for (let r = 1; r < aoa.length && v.length < 3 && r < 500; r++) {
+      const x = String(((aoa[r] || [])[c]) == null ? '' : (aoa[r] || [])[c]).trim();
+      if (x) v.push(x);
+    }
+    out.push(v);
+  }
+  return out;
+}
+// o: { ctx, headers, samples, targets:[{v,label}], autoFn(h)->campo|null, required:[campo], silent:[normHdr], titolo, intro }
+// ritorna l'array campo-per-colonna (null = ignorata) oppure null se l'utente annulla
+async function risolviMappatura(o) {
+  const mem = memMappaGet(o.ctx);
+  const silent = o.silent || [];
+  const n = o.headers.map(hh => normHdr(hh));
+  const auto = o.headers.map(hh => String(hh).trim() ? o.autoFn(hh) || null : null);
+  const unres = [];
+  const map = o.headers.map((hh, i) => {
+    if (!String(hh).trim()) return null;
+    if (n[i] in mem) return mem[n[i]] || null;
+    if (auto[i]) return auto[i];
+    if (silent.includes(n[i])) return null;
+    unres[i] = true;
+    return null;
+  });
+  const usati = {};
+  map.forEach(t => { if (t) usati[t] = (usati[t] || 0) + 1; });
+  const serve = unres.some(Boolean) || Object.keys(usati).some(t => usati[t] > 1) || (o.required || []).some(t => !usati[t]);
+  if (!serve) return map;
+  const r = await askMappatura({ titolo: o.titolo, intro: o.intro, headers: o.headers, samples: o.samples, targets: o.targets, required: o.required || [], map, unres });
+  if (!r) return null;
+  if (r.ricorda) {
+    const m2 = Object.assign({}, mem);
+    o.headers.forEach((hh, i) => {
+      if (!String(hh).trim()) return;
+      const scelta = r.map[i] || '', a = auto[i] || '';
+      if (scelta !== a) m2[n[i]] = scelta; else delete m2[n[i]];
+    });
+    memMappaSet(o.ctx, m2);
+  }
+  return r.map;
+}
+function MappaModal() {
+  const _r = useState(null), req = _r[0], setReq = _r[1];
+  const _m = useState([]), map = _m[0], setMap = _m[1];
+  const _k = useState(true), ricorda = _k[0], setRicorda = _k[1];
+  useEffect(() => {
+    _mapSetter = r => { setReq(r); setMap(r.map.slice()); setRicorda(true); };
+    return () => { _mapSetter = null; };
+  }, []);
+  if (!req) return null;
+  const h = React.createElement;
+  const usati = {};
+  map.forEach(t => { if (t) usati[t] = (usati[t] || 0) + 1; });
+  const dupl = Object.keys(usati).filter(t => usati[t] > 1);
+  const mancanti = (req.required || []).filter(t => !usati[t]);
+  const ok = !dupl.length && !mancanti.length;
+  const chiudi = v => { const r = req; setReq(null); r.res(v); };
+  return h('div', { className: 'modal-overlay' }, h('div', { className: 'bg-white rounded-lg shadow-2xl p-6 max-w-4xl w-full max-h-screen overflow-y-auto' }, h('h3', { className: 'text-xl font-bold mb-1 text-indigo-700' }, '🔗 ' + (req.titolo || 'Associa le colonne')), h('p', { className: 'text-sm text-gray-600 mb-3' }, req.intro || 'Alcune colonne del file non corrispondono ai campi del modulo. Associa ogni colonna a un campo, oppure scegli «Ignora».'), mancanti.length > 0 && h('div', { className: 'bg-red-50 border border-red-300 text-red-800 rounded p-2 text-sm mb-2' }, 'Campo obbligatorio non assegnato: ' + mancanti.join(', ')), dupl.length > 0 && h('div', { className: 'bg-red-50 border border-red-300 text-red-800 rounded p-2 text-sm mb-2' }, 'Assegnato a più colonne: ' + dupl.join(', ') + ' (ogni campo può avere una sola colonna)'), h('div', { className: 'overflow-x-auto max-h-96 overflow-y-auto border rounded' }, h('table', { className: 'w-full text-sm' }, h('thead', { className: 'bg-gray-50 sticky top-0' }, h('tr', null, ['Colonna nel file', 'Esempi', 'Campo del modulo'].map(c => h('th', { key: c, className: 'px-2 py-2 text-left' }, c)))), h('tbody', null, req.headers.map((hh, i) => {
+    if (!String(hh).trim()) return null;
+    const dup = map[i] && usati[map[i]] > 1;
+    const giallo = !map[i] && req.unres[i];
+    return h('tr', { key: i, className: 'border-t ' + (dup ? 'bg-red-50' : giallo ? 'bg-yellow-50' : '') }, h('td', { className: 'px-2 py-1 font-semibold' }, String(hh)), h('td', { className: 'px-2 py-1 text-xs text-gray-600 font-mono' }, ((req.samples || [])[i] || []).join(' · ') || '—'), h('td', { className: 'px-2 py-1' }, h('select', {
+      value: map[i] || '',
+      onChange: e => { const v = e.target.value; setMap(prev => prev.map((x, j) => j === i ? v : x)); },
+      className: 'px-2 py-1 border rounded w-full'
+    }, h('option', { value: '' }, '— Ignora —'), req.targets.map(t => h('option', { key: t.v, value: t.v }, t.label + ((req.required || []).includes(t.v) ? ' (obbligatorio)' : '') + (usati[t.v] && map[i] !== t.v ? ' · già assegnato' : ''))))));
+  })))), h('label', { className: 'flex items-center gap-2 text-sm mt-3 cursor-pointer' }, h('input', { type: 'checkbox', checked: ricorda, onChange: e => setRicorda(e.target.checked) }), 'Ricorda questa scelta per i prossimi file (su questo browser)'), h('div', { className: 'flex gap-2 mt-4' }, h('button', {
+    disabled: !ok,
+    onClick: () => chiudi({ map, ricorda }),
+    className: 'flex-1 bg-green-600 text-white py-3 rounded-lg font-semibold hover:bg-green-700 disabled:opacity-40'
+  }, '✅ Continua con questa mappatura'), h('button', {
+    onClick: () => chiudi(null),
+    className: 'flex-1 bg-gray-500 text-white py-3 rounded-lg font-semibold hover:bg-gray-600'
+  }, 'Annulla'))));
+}
 // ==== IMPORT ANALISI START
 const IMPORT_DATE_COLS = ['DataCarico', 'DataRicezione'];
 const IMPORT_CODE_COLS = ['cod_sap', 'wms_code', 'riscontro_seriale_f', 'part_number'];
@@ -8182,9 +8278,9 @@ const SEZIONI_DEF = {
   codici_num: ['Codici salvati come numeri nel file', 'info', 'Se un codice iniziava con 0, Excel può averlo perso. Formatta la colonna come TESTO.'],
   colonne_ignorate: ['Colonne ignorate / riga di esempio', 'info', 'Intestazioni non riconosciute e righe di esempio scartate.']
 };
-function analizzaGiacenzaFile(aoa, aoaRaw, existingRows, mode, sh) {
+function analizzaGiacenzaFile(aoa, aoaRaw, existingRows, mode, sh, mapOverride) {
   const hdr = aoa[0];
-  const map = hdr.map(mapImportHeader);
+  const map = mapOverride || hdr.map(mapImportHeader);
   const unknownCols = hdr.filter((h, i) => String(h).trim() && !map[i]);
   if (!map.includes('cod_sap')) throw new Error('Colonna cod_sap non trovata. Usa il template.');
   const colIdx = {};
@@ -8449,6 +8545,20 @@ function ImportGiacenza(_ref10) {
         raw: false
       });
       if (!aoa.length) throw new Error('File vuoto');
+      const hdrImp = aoa[0];
+      const mapImp = await risolviMappatura({
+        ctx: (Auth.user && Auth.user.commessa || '') + '_import',
+        titolo: 'Associa le colonne del file importato',
+        headers: hdrImp,
+        samples: campioniColonne(aoa, hdrImp.length),
+        targets: IMPORT_COLS.map(c => ({ v: c, label: c })),
+        autoFn: mapImportHeader,
+        required: ['cod_sap']
+      });
+      if (!mapImp) {
+        setFileName('');
+        return;
+      }
       const aoaRaw = XLSX.utils.sheet_to_json(sh, {
         header: 1,
         defval: '',
@@ -8461,7 +8571,7 @@ function ImportGiacenza(_ref10) {
         });
         existingRows = g.data;
       }
-      setParsed(analizzaGiacenzaFile(aoa, aoaRaw, existingRows, mode, sh));
+      setParsed(analizzaGiacenzaFile(aoa, aoaRaw, existingRows, mode, sh, mapImp));
     } catch (err) {
       setParsed({
         rows: [],
@@ -9113,15 +9223,40 @@ function DatabaseView(_ref12) {
         raw: false
       });
       const sh = wb.Sheets[sheet] || wb.Sheets[wb.SheetNames[0]];
-      const data = XLSX.utils.sheet_to_json(sh, {
+      const aoaX = XLSX.utils.sheet_to_json(sh, {
+        header: 1,
         defval: '',
         raw: false
       });
+      if (aoaX.length < 2) throw new Error('File vuoto');
+      const hdrX = aoaX[0];
+      // le colonne si riconoscono per nome; se qualcosa non torna si apre il popup di associazione
+      const mapX = await risolviMappatura({
+        ctx: (user && user.commessa || '') + '_db_' + sheet,
+        titolo: 'Associa le colonne del file · ' + sheet,
+        headers: hdrX,
+        samples: campioniColonne(aoaX, hdrX.length),
+        targets: cols.map(c => ({ v: c, label: c })),
+        autoFn: hh => cols.find(c => normHdr(c) === normHdr(hh)) || null,
+        required: [key],
+        silent: ['inventariato']
+      });
+      if (!mapX) return;
+      const data = [];
+      for (let r = 1; r < aoaX.length; r++) {
+        const line = aoaX[r] || [];
+        if (!line.some(v => String(v).trim() !== '')) continue;
+        const o = {};
+        mapX.forEach((t, i) => {
+          if (t) o[t] = line[i] == null ? '' : line[i];
+        });
+        data.push(o);
+      }
       if (!data.length) throw new Error('File vuoto');
-      const fileCols = Object.keys(data[0]);
+      const fileCols = [...new Set(mapX.filter(Boolean))];
       if (!fileCols.includes(key)) throw new Error(`Colonna chiave "${key}" mancante: parti da un export di questo tab.`);
       const usable = fileCols.filter(c => editableCols.includes(c));
-      const ignored = fileCols.filter(c => c !== key && !editableCols.includes(c));
+      const ignored = hdrX.filter((hh, i) => String(hh).trim() && !mapX[i]).map(String);
       const byKey = {};
       rows.forEach(r => {
         byKey[String(r[key]).trim()] = r;
