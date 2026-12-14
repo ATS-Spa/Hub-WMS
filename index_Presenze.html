@@ -501,6 +501,7 @@ td.dc.cnf{background:rgba(16,185,129,.08);box-shadow:inset 0 -2px 0 rgba(16,185,
 td.dc.cnf.editable{cursor:not-allowed}
 .conf-stat{font-family:var(--ffc);font-size:11px;font-weight:700;line-height:1.3;white-space:nowrap}
 .frz-bar{align-items:center;gap:10px;flex-wrap:wrap;margin:6px 20px 0;padding:7px 14px;border-radius:8px;font-size:12px;background:rgba(239,68,68,.10);border:1px solid rgba(239,68,68,.35);color:var(--text)}
+.frz-bar.ld-warn{background:rgba(245,158,11,.12);border-color:rgba(245,158,11,.45)}
 .frz-bar.frz-open{background:rgba(245,158,11,.10);border-color:rgba(245,158,11,.4)}
 body.coopresp-mode #cAddBtn,body.coopresp-mode #cBulkBtn,body.coopresp-mode #cMassBtn{display:none!important}
 tr.confirmed-row td.sf{background:rgba(16,185,129,.14)!important;}
@@ -1870,6 +1871,7 @@ body.theme-rovere .mob-day-val.we{background:rgba(30,20,10,.1);}
       <div class="finfo" id="cInfo">Seleziona → Carica</div>
     </div>
     <div id="cFreeze" style="display:none"></div>
+    <div id="cLoadWarn" class="frz-bar ld-warn" style="display:none"></div>
     <div class="sbar" id="cStats" style="display:none"></div>
     <div class="scroll"><div id="cContent"><div class="state"><div class="state-ico">📋</div><div class="state-title">Seleziona filtri e premi Carica</div></div></div></div>
   </div>
@@ -1901,6 +1903,7 @@ body.theme-rovere .mob-day-val.we{background:rgba(30,20,10,.1);}
       <div class="finfo" id="aInfo">Seleziona → Carica</div>
     </div>
     <div id="aFreeze" style="display:none"></div>
+    <div id="aLoadWarn" class="frz-bar ld-warn" style="display:none"></div>
     <div class="sbar" id="aStats" style="display:none"></div>
     <div class="scroll"><div id="aContent"><div class="state"><div class="state-ico">🏥</div><div class="state-title">Seleziona filtri e premi Carica</div></div></div></div>
   </div>
@@ -3856,11 +3859,12 @@ function coopLoad(){
     var _coopFileForComm=coopFileId||merged.fileId;
     // Carica note e commesse: per ogni dipendente dal proprio file Drive di origine
     // (con più responsabili i dipendenti provengono da spreadsheet diversi)
-    loadNotesForEmpsMulti(coopEmps,merged.sheetName,merged.dayStart||3,merged.nd||merged.dates.length,_coopFileForComm)
-    .then(function(){return loadCommesseForEmpsMulti(coopEmps,'coop',y,m,_coopFileForComm);})
-    .then(function(){return loadRitardiForEmpsMulti(coopEmps,'coop',y,m,_coopFileForComm);})
-    .then(function(){return loadConfermeForEmpsMulti(coopEmps,y,m,_coopFileForComm);})
-    .then(function(){_secLoadedAt.coop=new Date().toISOString();pendingRestore('coop');coopRender();updateSaveBanner();});
+    loadExtras('coop',merged,[
+      ['note',function(){return loadNotesForEmpsMulti(coopEmps,merged.sheetName,merged.dayStart||3,merged.nd||merged.dates.length,_coopFileForComm);}],
+      ['commesse',function(){return loadCommesseForEmpsMulti(coopEmps,'coop',y,m,_coopFileForComm);}],
+      ['ritardi',function(){return loadRitardiForEmpsMulti(coopEmps,'coop',y,m,_coopFileForComm);}],
+      ['conferme',function(){return loadConfermeForEmpsMulti(coopEmps,y,m,_coopFileForComm);}]
+    ],function(){_secLoadedAt.coop=new Date().toISOString();pendingRestore('coop');coopRender();updateSaveBanner();});
     ['cRef','cExp','cPrt','cBulkBtn','cMassBtn'].forEach(function(id){document.getElementById(id).disabled=false;});
     document.getElementById('cInfo').textContent=MESI[m-1]+' '+y+' · '+merged.employees.length+' dip.'+(files.length>1?' ('+files.length+' file)':'');
     lastRefreshTimeCoop=new Date();updateRefreshBadges();
@@ -4068,6 +4072,7 @@ function _logEnsureTab(id,tab){
   _logTabs[k]=gFetch('https://sheets.googleapis.com/v4/spreadsheets/'+id+'?fields=sheets.properties').then(function(meta){
     var sh=(meta.sheets||[]).find(function(x){return x.properties.title===tab;});
     if(sh)return;
+    metaInvalidate(id);
     return fetch('https://sheets.googleapis.com/v4/spreadsheets/'+id+':batchUpdate',{method:'POST',
       headers:{Authorization:'Bearer '+getToken(),'Content-Type':'application/json'},
       body:JSON.stringify({requests:[{addSheet:{properties:{title:tab,gridProperties:{frozenRowCount:1}}}}]})
@@ -4652,10 +4657,11 @@ function atsLoad(){
     var _atsFileForComm=atsFileId||merged.fileId;
     // Carica note e commesse: per ogni dipendente dal proprio file Drive di origine
     // (con più responsabili i dipendenti provengono da spreadsheet diversi)
-    loadNotesForEmpsMulti(atsEmps,merged.sheetName,merged.dayStart||3,merged.nd||merged.dates.length,_atsFileForComm)
-    .then(function(){return loadCommesseForEmpsMulti(atsEmps,'ats',y,m,_atsFileForComm);})
-    .then(function(){return loadRitardiForEmpsMulti(atsEmps,'ats',y,m,_atsFileForComm);})
-    .then(function(){_secLoadedAt.ats=new Date().toISOString();pendingRestore('ats');atsRender();updateSaveBanner();});
+    loadExtras('ats',merged,[
+      ['note',function(){return loadNotesForEmpsMulti(atsEmps,merged.sheetName,merged.dayStart||3,merged.nd||merged.dates.length,_atsFileForComm);}],
+      ['commesse',function(){return loadCommesseForEmpsMulti(atsEmps,'ats',y,m,_atsFileForComm);}],
+      ['ritardi',function(){return loadRitardiForEmpsMulti(atsEmps,'ats',y,m,_atsFileForComm);}]
+    ],function(){_secLoadedAt.ats=new Date().toISOString();pendingRestore('ats');atsRender();updateSaveBanner();});
     ['aRef','aExp','aPrt','aBulkBtn','aMassBtn'].forEach(function(id){document.getElementById(id).disabled=false;});
     document.getElementById('aInfo').textContent=MESI[m-1]+' '+y+' · '+merged.employees.length+' dip.'+(files.length>1?' ('+files.length+' file)':'');
     lastRefreshTimeAts=new Date();updateRefreshBadges();
@@ -6738,6 +6744,7 @@ function deleteCommessaRow(mode, emp, di, fileId, sheetName, y, m){
 }
 
 function createSheetTab(fileId, title){
+  metaInvalidate(fileId);
   return fetch('https://sheets.googleapis.com/v4/spreadsheets/'+fileId+':batchUpdate',{
     method:'POST',
     headers:{Authorization:'Bearer '+getToken(),'Content-Type':'application/json'},
@@ -7817,8 +7824,71 @@ var RL=(function(){
 })();
 function listFiles(q){return gFetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name,mimeType)&pageSize=200').then(function(r){return r.files||[];});}
 function downloadFile(id){return RL.acquire().then(function(){return fetch('https://www.googleapis.com/drive/v3/files/'+id+'?alt=media',{headers:{Authorization:'Bearer '+getToken()}});}).then(function(r){if(!r.ok)throw new Error('Download fallito: '+r.status);RL.reportSuccess();return r.blob();});}
+// ═══ CARICAMENTO DATI ACCESSORI CON RIPROVA AUTOMATICA ═══
+// Note, commesse, ritardi e conferme: se Google rallenta (429) non si blocca la pagina.
+// La griglia si apre, compare una barra gialla e il tool riprova da solo (15s, 30s, 45s, 60s).
+// Finché i dati non sono completi le modifiche sono bloccate, per non salvare sopra dati non letti.
+var _secIncomplete={coop:[],ats:[]},_secRetryT={coop:null,ats:null};
+function loadExtras(mode,data,steps,onFirst,_attempt){
+  _attempt=_attempt||0;
+  var failed=[];
+  var chain=steps.reduce(function(pr,st){
+    return pr.then(function(){return Promise.resolve().then(st[1]).catch(function(e){failed.push(st);console.warn('[WMS] '+mode+' '+st[0]+':',e&&e.message);});});
+  },Promise.resolve());
+  return chain.then(function(){
+    var cur=mode==='coop'?coopData:atsData;
+    if(cur!==data)return; // nel frattempo è stato caricato un altro mese
+    if(onFirst)onFirst();
+    clearTimeout(_secRetryT[mode]);
+    _secIncomplete[mode]=failed.map(function(st){return st[0];});
+    if(!failed.length){
+      if(_attempt>0){toast('✓ Dati completati ('+steps.map(function(s){return s[0];}).join(', ')+')');if(mode==='coop')coopRender();else atsRender();}
+      loadWarnBar(mode);return;
+    }
+    if(_attempt>=4){loadWarnBar(mode,'fail');return;}
+    var wait=15000*(_attempt+1);
+    loadWarnBar(mode,'retry',Math.round(wait/1000));
+    _secRetryT[mode]=setTimeout(function(){
+      if((mode==='coop'?coopData:atsData)!==data)return;
+      loadWarnBar(mode,'loading');
+      loadExtras(mode,data,failed,null,_attempt+1);
+    },wait);
+  });
+}
+function loadWarnBar(mode,stato,sec){
+  var el=document.getElementById(mode==='coop'?'cLoadWarn':'aLoadWarn');if(!el)return;
+  var miss=_secIncomplete[mode];
+  if(!miss.length){el.style.display='none';return;}
+  el.style.display='flex';
+  var txt='⏳ <span>Google sta rallentando la lettura: <strong>'+miss.join(', ')+'</strong> non ancora caricati. ';
+  if(stato==='retry')txt+='Nuovo tentativo automatico tra '+sec+' secondi.';
+  else if(stato==='loading')txt+='Nuovo tentativo in corso…';
+  else txt+='Non è stato possibile completarli: premi <strong>Aggiorna</strong>.';
+  el.innerHTML=txt+' Le modifiche sono sospese finché i dati non sono completi.</span>';
+}
+function incompleteBlock(mode){
+  var miss=_secIncomplete[mode]||[];
+  if(!miss.length)return false;
+  toast('⏳ Attendi: '+miss.join(', ')+' ancora in caricamento. Le modifiche ripartono appena i dati sono completi.','warn');
+  return true;
+}
+
+// Cache breve dell'elenco fogli (?fields=sheets.properties): in caricamento ogni file
+// veniva interrogato 4-5 volte (note, commesse, ritardi, conferme…) e con 10 file
+// si superava la quota Google (errori 429) → caricamento infinito.
+var _metaCache={},META_TTL=30000;
+function metaInvalidate(fileId){delete _metaCache[fileId];}
 function gFetch(url,_retryCount){
   if(bridgeMode){var _bs=bridgeServe(url);if(_bs)return _bs;}
+  var _mm=!_retryCount&&url.match(/\/spreadsheets\/([^\/?:]+)\?fields=sheets\.properties$/);
+  if(_mm){
+    var _c=_metaCache[_mm[1]];
+    if(_c&&Date.now()-_c.t<META_TTL)return _c.p;
+    var _p=gFetch(url,1e-9); // 1e-9: evita di rientrare nella cache, conta come primo tentativo
+    _metaCache[_mm[1]]={t:Date.now(),p:_p};
+    _p.catch(function(){if(_metaCache[_mm[1]]&&_metaCache[_mm[1]].p===_p)delete _metaCache[_mm[1]];});
+    return _p;
+  }
   var tok=getToken();
   if(!tok)return Promise.reject(new Error('No token'));
   _retryCount=_retryCount||0;
@@ -7833,7 +7903,7 @@ function gFetch(url,_retryCount){
       var retryAfter=parseFloat(r.headers.get('Retry-After'));
       var waitMs=!isNaN(retryAfter)?retryAfter*1000:Math.min(20000,900*Math.pow(1.8,_retryCount)+Math.random()*400);
       RL.reportRateLimited(r.status===429?waitMs:Math.min(waitMs,3000));
-      console.warn('[WMS] gFetch '+r.status+', retry '+(_retryCount+1)+'/7 tra '+Math.round(waitMs)+'ms: '+url.substring(0,80));
+      console.warn('[WMS] gFetch '+r.status+', retry '+(Math.floor(_retryCount)+1)+'/7 tra '+Math.round(waitMs)+'ms: '+url.substring(0,80));
       return new Promise(function(res){setTimeout(res,waitMs);}).then(function(){return gFetch(url,_retryCount+1);});
     }
     if(!r.ok){
@@ -8362,6 +8432,7 @@ function _frzFmt(d){return ('0'+d.getDate()).slice(-2)+'/'+('0'+(d.getMonth()+1)
 function canUnlockMonth(){return isSuperUser||isAdminUser;}
 // true = bloccato (mostra avviso). Da usare in testa alle funzioni che modificano il mese.
 function frozenBlock(mode){
+  if((mode==='coop'||mode==='ats')&&incompleteBlock(mode))return true;
   if(!isFrozen(mode))return false;
   var M=_frzMonth(mode);
   toast('🔒 '+MESI[M.m-1]+' '+M.y+' è chiuso ('+(mode==='coop'?'Cooperativa':'Dipendenti')+'): '+(canUnlockMonth()?'usa "Sblocca mese"':'solo un admin può sbloccarlo'),'warn');
@@ -8472,6 +8543,7 @@ function normNome(s){return String(s||'').trim().toLowerCase();}
 function mOpen(id){document.getElementById(id).classList.remove('hide');}
 // NOTE DI CELLA
 function openNota(mode,ri,di){
+  if((_secIncomplete[mode]||[]).indexOf('note')!==-1){incompleteBlock(mode);return;}
   notaMode=mode;notaRi=ri;notaDi=di;
   var emps=mode==='coop'?coopEmps:atsEmps;
   var data=mode==='coop'?coopData:atsData;
