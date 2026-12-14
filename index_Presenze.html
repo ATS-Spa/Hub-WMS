@@ -501,6 +501,7 @@ td.dc.cnf{background:rgba(16,185,129,.08);box-shadow:inset 0 -2px 0 rgba(16,185,
 td.dc.cnf.editable{cursor:not-allowed}
 .conf-stat{font-family:var(--ffc);font-size:11px;font-weight:700;line-height:1.3;white-space:nowrap}
 .frz-bar{align-items:center;gap:10px;flex-wrap:wrap;margin:6px 20px 0;padding:7px 14px;border-radius:8px;font-size:12px;background:rgba(239,68,68,.10);border:1px solid rgba(239,68,68,.35);color:var(--text)}
+td.dc.ov-day{box-shadow:inset 0 0 0 2px #f97316!important;background-image:linear-gradient(135deg,rgba(249,115,22,.28) 0 7px,transparent 7px)!important}
 .frz-bar.ld-warn{background:rgba(245,158,11,.12);border-color:rgba(245,158,11,.45)}
 .frz-bar.frz-open{background:rgba(245,158,11,.10);border-color:rgba(245,158,11,.4)}
 body.coopresp-mode #cAddBtn,body.coopresp-mode #cBulkBtn,body.coopresp-mode #cMassBtn{display:none!important}
@@ -2256,6 +2257,11 @@ body.theme-rovere .mob-day-val.we{background:rgba(30,20,10,.1);}
 </div></div>
 
 
+<div id="moOverlap" class="mo hide"><div class="mc" style="width:480px;max-height:85vh;display:flex;flex-direction:column">
+  <div class="mt" id="ovTitle">⛔ Orario sovrapposto</div>
+  <div id="ovBody" style="overflow:auto;flex:1;font-size:13px;margin-top:8px"></div>
+  <div class="mbtns"><button class="mbtn ok" onclick="mClose('moOverlap')">Ho capito</button></div>
+</div></div>
 <div id="moSaldo" class="mo hide"><div class="mc" style="width:640px;max-height:88vh;display:flex;flex-direction:column">
   <div class="mt" id="slpTitle">Saldo</div>
   <div class="ms" id="slpSub">—</div>
@@ -3321,6 +3327,8 @@ function loadAllFiles(){
     +'mimeType="application/vnd.google-apps.spreadsheet" or '
     +'mimeType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")';
   (bridgeMode?bridgeCall('files').then(function(j){return j.files||[];}):listFiles(q)).then(function(files){
+    // elenco completo (anche dei file di altri responsabili): serve solo al controllo sovrapposizioni orari
+    _allFilesRaw=bridgeMode?[]:files.filter(function(f){return /^.+_P\d+_\d{6}$/i.test(f.name);});
     allFiles=files.filter(function(f){
       var n=f.name.replace(/\.xlsx$/i,'');
       return /^.+_P\d+_\d{6}$/i.test(n)&&canSeeFile(f.name);
@@ -3633,7 +3641,13 @@ function renderSection(sec, emps, data, opts){
       var cl='dc'+(w?' we':'')+(hol?' holiday':'')+(d.day===_todayDay?' today':'')+(sc?' '+sc.cls:(!v?' emp':''))+(adminMode?' editable':'')+(hasNote?' has-note':'')+rngCls[di]+cnfCls[di];
       var cellTxt=esc(v||(!w?'·':''));
       var _cf=confDay(emp,di);
-      var rngTtl=(rngCls[di]||_cf)?' title="'+(rngCls[di]?'Ritardo '+rngMin(emp,di)+' min':'')+(rngCls[di]&&_cf?' · ':'')+(_cf?'✓ Confermato da '+esc(_cf.nome||_cf.by)+(_cf.ts?' il '+esc(_cf.ts):''):'')+'"':'';
+      var _ov=ovDay(opts.mode,emp,di);
+      if(_ov)cl+=' ov-day';
+      var _tt=[];
+      if(rngCls[di])_tt.push('Ritardo '+rngMin(emp,di)+' min');
+      if(_cf)_tt.push('✓ Confermato da '+esc(_cf.nome||_cf.by)+(_cf.ts?' il '+esc(_cf.ts):''));
+      if(_ov)_tt.push('⚠ Orario sovrapposto con '+esc(ovLabel(_ov))+': '+esc(_ov.ing)+'–'+esc(_ov.usc));
+      var rngTtl=_tt.length?' title="'+_tt.join(' · ')+'"':'';
       if(adminMode){
         h+='<td class="'+cl+'"'+rngTtl+' onclick="'+opts.openPickerFn+'('+ri+','+di+',this)">'+cellTxt+'</td>';
       } else {
@@ -3864,7 +3878,7 @@ function coopLoad(){
       ['commesse',function(){return loadCommesseForEmpsMulti(coopEmps,'coop',y,m,_coopFileForComm);}],
       ['ritardi',function(){return loadRitardiForEmpsMulti(coopEmps,'coop',y,m,_coopFileForComm);}],
       ['conferme',function(){return loadConfermeForEmpsMulti(coopEmps,y,m,_coopFileForComm);}]
-    ],function(){_secLoadedAt.coop=new Date().toISOString();pendingRestore('coop');coopRender();updateSaveBanner();});
+    ],function(){_secLoadedAt.coop=new Date().toISOString();pendingRestore('coop');coopRender();updateSaveBanner();_ovIdx.coop=null;setTimeout(function(){ovBuild('coop');},2500);});
     ['cRef','cExp','cPrt','cBulkBtn','cMassBtn'].forEach(function(id){document.getElementById(id).disabled=false;});
     document.getElementById('cInfo').textContent=MESI[m-1]+' '+y+' · '+merged.employees.length+' dip.'+(files.length>1?' ('+files.length+' file)':'');
     lastRefreshTimeCoop=new Date();updateRefreshBadges();
@@ -4661,7 +4675,7 @@ function atsLoad(){
       ['note',function(){return loadNotesForEmpsMulti(atsEmps,merged.sheetName,merged.dayStart||3,merged.nd||merged.dates.length,_atsFileForComm);}],
       ['commesse',function(){return loadCommesseForEmpsMulti(atsEmps,'ats',y,m,_atsFileForComm);}],
       ['ritardi',function(){return loadRitardiForEmpsMulti(atsEmps,'ats',y,m,_atsFileForComm);}]
-    ],function(){_secLoadedAt.ats=new Date().toISOString();pendingRestore('ats');atsRender();updateSaveBanner();});
+    ],function(){_secLoadedAt.ats=new Date().toISOString();pendingRestore('ats');atsRender();updateSaveBanner();_ovIdx.ats=null;setTimeout(function(){ovBuild('ats');},2500);});
     ['aRef','aExp','aPrt','aBulkBtn','aMassBtn'].forEach(function(id){document.getElementById(id).disabled=false;});
     document.getElementById('aInfo').textContent=MESI[m-1]+' '+y+' · '+merged.employees.length+' dip.'+(files.length>1?' ('+files.length+' file)':'');
     lastRefreshTimeAts=new Date();updateRefreshBadges();
@@ -5224,6 +5238,24 @@ function spCalcLive(){
 }
 function spConfirm(){
   if(spSigla===null){toast('Seleziona una sigla','warn');return;}
+  if(spSigla&&ovSigOrario(spSigla)){
+    var _ing=document.getElementById('spIng').value||'',_usc=document.getElementById('spUsc').value||'';
+    var _emp=(spMode==='ats'?atsEmps:coopEmps)[spIdx];
+    if(_emp&&ovRange(_ing,_usc)){
+      if(spConfirm._busy)return;spConfirm._busy=true;
+      toast('⏳ Controllo orari con gli altri responsabili…','warn');
+      ovCheck(spMode,[{emp:_emp,di:spDi,ing:_ing,usc:_usc}]).then(function(c){
+        spConfirm._busy=false;
+        if(c.length){ovShow(c,'⛔ Orario non salvato');return;}
+        _spConfirmDo();
+      }).catch(function(e){spConfirm._busy=false;console.warn('[WMS] controllo sovrapposizioni:',e&&e.message);_spConfirmDo();});
+      return;
+    }
+  }
+  _spConfirmDo();
+}
+function _spConfirmDo(){
+  if(spSigla===null){toast('Seleziona una sigla','warn');return;}
   var emps=spMode==='ats'?atsEmps:coopEmps;
   var emp=emps[spIdx];
   var y=parseInt(document.getElementById(spMode==='ats'?'aYear':'cYear').value);
@@ -5351,10 +5383,22 @@ function editOrGeneric(td,ei,field,di,mode,_ok){
   function sv(){
     var nv=inp.value||'';td.classList.remove('editing');td.textContent=nv||'·';
     if(nv===cur)return;
-    if(!emp[field])emp[field]=[];
-    while(emp[field].length<=di)emp[field].push('');
-    emp[field][di]=nv;
-    if(mode==='ats')aSave(); else cSave();
+    var apply=function(){
+      if(!emp[field])emp[field]=[];
+      while(emp[field].length<=di)emp[field].push('');
+      emp[field][di]=nv;
+      if(mode==='ats')aSave(); else cSave();
+    };
+    var ni=field==='ingresso'?nv:((emp.ingresso||[])[di]||''),nu=field==='uscita'?nv:((emp.uscita||[])[di]||'');
+    if((field==='ingresso'||field==='uscita')&&ovSigOrario((emp.sigla||[])[di])&&ovRange(ni,nu)){
+      td.textContent='…';
+      ovCheck(mode,[{emp:emp,di:di,ing:ni,usc:nu}]).then(function(c){
+        if(c.length){td.textContent=cur||'·';ovShow(c,'⛔ Orario non salvato');return;}
+        td.textContent=nv||'·';apply();
+      }).catch(function(){td.textContent=nv||'·';apply();});
+      return;
+    }
+    apply();
   }
   inp.addEventListener('blur',sv);
   inp.addEventListener('keydown',function(e){
@@ -7026,6 +7070,28 @@ function bulkUpdateInfo(){
 
 function bulkConfirm(){
   if(!bulkSigla){toast('Seleziona una sigla','warn');return;}
+  var _dv=document.getElementById('bulkDate').value,_ing=document.getElementById('bulkIng').value,_usc=document.getElementById('bulkUsc').value;
+  var _data=bulkMode==='ats'?atsData:coopData;
+  if(_dv&&_data&&ovSigOrario(bulkSigla)&&ovRange(_ing,_usc)){
+    var _di=_data.dates.findIndex(function(d){return d.day===parseInt(_dv.split('-')[2]);});
+    var _q=(document.getElementById(bulkMode==='ats'?'aSearch':'cSearch').value||'').toLowerCase().trim();
+    var _vis=(bulkMode==='ats'?atsEmps:coopEmps).filter(function(e){var n=e.nom2||e.nome||'';return !_q||n.toLowerCase().indexOf(_q)!==-1||((e.sap||e.id||'').indexOf(_q)!==-1);});
+    if(_di>=0){
+      if(bulkConfirm._busy)return;bulkConfirm._busy=true;
+      toast('⏳ Controllo orari con gli altri responsabili…','warn');
+      ovCheck(bulkMode,_vis.map(function(e){return{emp:e,di:_di,ing:_ing,usc:_usc};})).then(function(c){
+        bulkConfirm._busy=false;
+        _ovSkip=c.length?c.map(function(x){return x.emp;}):null;
+        _bulkConfirmDo();
+        if(c.length)ovShow(c,'⛔ '+c.length+' dipendenti saltati','Per questi dipendenti l\'orario non è stato inserito; gli altri sì.');
+      }).catch(function(){bulkConfirm._busy=false;_ovSkip=null;_bulkConfirmDo();});
+      return;
+    }
+  }
+  _ovSkip=null;_bulkConfirmDo();
+}
+function _bulkConfirmDo(){
+  if(!bulkSigla){toast('Seleziona una sigla','warn');return;}
   var dv=document.getElementById('bulkDate').value;
   if(!dv){toast('Seleziona una data','warn');return;}
   var parts=dv.split('-');
@@ -7052,6 +7118,7 @@ function bulkConfirm(){
   var saveComm=document.getElementById('bulkCommSave').checked;
   var _bloccati=visible.filter(function(e){return confDay(e,di);});
   if(_bloccati.length){visible=visible.filter(function(e){return !confDay(e,di);});toast('🔒 '+_bloccati.length+' dipendenti saltati: giorno già confermato','warn');}
+  if(_ovSkip){var _sk=_ovSkip;visible=visible.filter(function(e){return _sk.indexOf(e)===-1;});_ovSkip=null;}
 
   visible.forEach(function(emp){
     if(!emp.sigla)emp.sigla=[];
@@ -7332,6 +7399,32 @@ function getMassCommVals(){
 
 function massConfirm(){
   if(!massSigla&&massSigla!==''){toast('Seleziona una sigla','warn');return;}
+  _ovSkipDays=null;
+  var _ing=document.getElementById('massIng').value,_usc=document.getElementById('massUsc').value;
+  var _dal=document.getElementById('massDal').value,_al=document.getElementById('massAl').value,_ds=document.getElementById('massDip').value;
+  if(massMode!=='ferie'&&ovSigOrario(massSigla)&&ovRange(_ing,_usc)&&_dal&&_al&&_al>=_dal&&_ds){
+    var _data=massMode==='ats'?atsData:coopData,_emp=(massMode==='ats'?atsEmps:coopEmps)[parseInt(_ds)];
+    if(_data&&_emp){
+      var _M=ovYM(massMode),_it=[];
+      _data.dates.forEach(function(dt,di){
+        var k=_M.y+'-'+('0'+_M.m).slice(-2)+'-'+('0'+dt.day).slice(-2);
+        if(k>=_dal&&k<=_al)_it.push({emp:_emp,di:di,ing:_ing,usc:_usc});
+      });
+      if(massConfirm._busy)return;massConfirm._busy=true;
+      toast('⏳ Controllo orari con gli altri responsabili…','warn');
+      ovCheck(massMode,_it).then(function(c){
+        massConfirm._busy=false;
+        if(c.length){_ovSkipDays={};c.forEach(function(x){_ovSkipDays[x.di]=1;});}
+        _massConfirmDo();
+        if(c.length)ovShow(c,'⛔ '+c.length+' giorni saltati','In questi giorni l\'orario non è stato inserito; negli altri sì.');
+      }).catch(function(){massConfirm._busy=false;_ovSkipDays=null;_massConfirmDo();});
+      return;
+    }
+  }
+  _massConfirmDo();
+}
+function _massConfirmDo(){
+  if(!massSigla&&massSigla!==''){toast('Seleziona una sigla','warn');return;}
   var dipSel=document.getElementById('massDip').value;
   if(!dipSel){toast('Seleziona un dipendente','warn');return;}
   var dal=document.getElementById('massDal').value;
@@ -7390,6 +7483,7 @@ function massConfirm(){
       var wd=dt.weekday;var isWe=wd===0||wd===6;var isHol=isHoliday(dt.day,m,y);
       if(massSigla!==''&&(isWe||isHol))return;
       if(confDay(emp,di)){_massBloccati=(_massBloccati||0)+1;return;} // giorno confermato: bloccato
+      if(_ovSkipDays&&_ovSkipDays[di])return; // orario sovrapposto con un altro responsabile
       var oldSig=(emp.sigla||[])[di]||'';
       emp.sigla[di]=fv;
       if(showOr){emp.ingresso[di]=ing;emp.uscita[di]=usc;emp.pausa[di]=pausaH;}
@@ -7824,6 +7918,143 @@ var RL=(function(){
 })();
 function listFiles(q){return gFetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name,mimeType)&pageSize=200').then(function(r){return r.files||[];});}
 function downloadFile(id){return RL.acquire().then(function(){return fetch('https://www.googleapis.com/drive/v3/files/'+id+'?alt=media',{headers:{Authorization:'Bearer '+getToken()}});}).then(function(r){if(!r.ok)throw new Error('Download fallito: '+r.status);RL.reportSuccess();return r.blob();});}
+// ═══ SOVRAPPOSIZIONE ORARI TRA RESPONSABILI ═══
+// Lo stesso dipendente (stesso SAP) può lavorare per più responsabili nello stesso giorno,
+// ma gli orari non possono accavallarsi. Blocco al salvataggio (popup, modifica IN/OUT,
+// Presenza a Tutti, Inserimento Massivo) ed evidenza in griglia di quelli già presenti.
+// Turni attaccati (08:00-12:00 e 12:00-17:00) sono ammessi.
+var _allFilesRaw=[],_ovIdx={coop:null,ats:null},_ovSkip=null,_ovSkipDays=null;
+function ovMin(s){var x=String(s||'').match(/^(\d{1,2}):(\d{2})/);return x?(+x[1])*60+(+x[2]):null;}
+function ovRange(a,b){var x=ovMin(a),y=ovMin(b);if(x===null||y===null)return null;if(y<=x)y+=1440;return [x,y];}
+function ovHit(r1,r2){return !!(r1&&r2&&r1[0]<r2[1]&&r2[0]<r1[1]);}
+function ovSap(e){return String((e&&(e.sap||e.id))||'').trim();}
+function ovNome(e){return String((e&&(e.nom2||e.nome))||'').trim().toLowerCase();}
+function ovFid(mode,e){return (e.sheetRows&&e.sheetRows.fileId)||(mode==='ats'?atsFileId:coopFileId)||'';}
+function ovYM(mode){return{y:parseInt(document.getElementById(mode==='ats'?'aYear':'cYear').value),m:parseInt(document.getElementById(mode==='ats'?'aMonth':'cMonth').value)};}
+function ovSigOrario(sig){var c=xSig(sig||'');return !!c&&SIGLE_NO_ORARIO.indexOf(c)===-1&&SIGLE_COTTIMO.indexOf(c)===-1;}
+function ovMonthFiles(y,m){
+  return _allFilesRaw.filter(function(f){var p=parseFileName(f.name);return p&&p.year===y&&p.month===m&&!/\.xlsx$/i.test(f.name);});
+}
+function ovSameEmp(a,b){var sa=ovSap(a),sb=ovSap(b);if(sa&&sb)return sa===sb;if(sa||sb)return false;return !!ovNome(a)&&ovNome(a)===ovNome(b);}
+// legge un file e restituisce i dipendenti con sigla/IN/OUT per giorno
+function ovReadFile(mode,f,y,m){
+  var sheet=MESI[m-1]+(mode==='coop'?'_Coop':'_ATS');
+  return sheetsRead(f.id,sheet+'!A1:AQ1000').then(function(vals){return parseSheetValues(vals,y,m,f.id,sheet,mode);})
+  .then(function(d){
+    var p=parseFileName(f.name)||{};
+    return (d&&d.employees||[]).map(function(e){
+      var byDay={};(d.dates||[]).forEach(function(dt,i){byDay[dt.day]={sig:(e.sigla||[])[i]||'',ing:(e.ingresso||[])[i]||'',usc:(e.uscita||[])[i]||''};});
+      return{sap:ovSap(e),nome:ovNome(e),fileId:f.id,resp:p.resp||'',plant:p.plant||'',byDay:byDay};
+    });
+  });
+}
+// indice in background: file del mese NON caricati, solo per i dipendenti presenti in griglia
+function ovBuild(mode){
+  if(bridgeMode)return Promise.resolve();
+  var data=mode==='ats'?atsData:coopData,emps=mode==='ats'?atsEmps:coopEmps;
+  if(!data||!emps.length)return Promise.resolve();
+  var M=ovYM(mode),key=mode+'|'+M.y+'-'+M.m;
+  if(_ovIdx[mode]&&_ovIdx[mode].key===key&&_ovIdx[mode].p)return _ovIdx[mode].p;
+  var loaded={};emps.forEach(function(e){var f=ovFid(mode,e);if(f)loaded[f]=1;});
+  var want={};emps.forEach(function(e){if(ovSap(e))want['s'+ovSap(e)]=1;else if(ovNome(e))want['n'+ovNome(e)]=1;});
+  var files=ovMonthFiles(M.y,M.m).filter(function(f){return !loaded[f.id];});
+  var idx={key:key,rows:[],p:null};
+  idx.p=files.reduce(function(pr,f){
+    return pr.then(function(){
+      return ovReadFile(mode,f,M.y,M.m).then(function(rows){
+        rows.forEach(function(r){if(want[r.sap?'s'+r.sap:'n'+r.nome])idx.rows.push(r);});
+      }).catch(function(e){console.warn('[WMS] sovrapposizioni: '+f.name+' non letto:',e&&e.message);});
+    }).then(function(){return new Promise(function(r){setTimeout(r,250);});});
+  },Promise.resolve()).then(function(){
+    if(_ovIdx[mode]!==idx)return;
+    if(mode==='ats'&&atsData)atsRender();else if(mode==='coop'&&coopData)coopRender();
+  });
+  _ovIdx[mode]=idx;
+  return idx.p;
+}
+// righe dello stesso dipendente in altri file: in griglia (live) + indice
+function ovOthers(mode,emp){
+  var emps=mode==='ats'?atsEmps:coopEmps,fid=ovFid(mode,emp),out=[];
+  emps.forEach(function(o){
+    if(o===emp||!ovSameEmp(o,emp))return;
+    var ofid=ovFid(mode,o);if(ofid===fid)return;
+    var data=mode==='ats'?atsData:coopData,byDay={};
+    (data.dates||[]).forEach(function(dt,i){byDay[dt.day]={sig:(o.sigla||[])[i]||'',ing:(o.ingresso||[])[i]||'',usc:(o.uscita||[])[i]||''};});
+    out.push({fileId:ofid,resp:o.resp||'',plant:o.plant||'',byDay:byDay,live:true});
+  });
+  var M=ovYM(mode),ix=_ovIdx[mode];
+  if(ix&&ix.key===mode+'|'+M.y+'-'+M.m)ix.rows.forEach(function(r){if(r.fileId!==fid&&ovSameEmp(r,emp))out.push(r);});
+  return out;
+}
+function ovConflict(others,day,rng){
+  for(var i=0;i<others.length;i++){
+    var c=others[i].byDay[day];
+    if(c&&ovSigOrario(c.sig)&&ovHit(rng,ovRange(c.ing,c.usc)))return{o:others[i],ing:c.ing,usc:c.usc};
+  }
+  return null;
+}
+// evidenza in griglia
+function ovDay(mode,emp,di){
+  var data=mode==='ats'?atsData:coopData;if(!data||!data.dates[di])return null;
+  if(!ovSigOrario((emp.sigla||[])[di]))return null;
+  var rng=ovRange((emp.ingresso||[])[di],(emp.uscita||[])[di]);if(!rng)return null;
+  return ovConflict(ovOthers(mode,emp),data.dates[di].day,rng);
+}
+function ovLabel(c){return (c.o.resp||'altro responsabile')+(c.o.plant?' ('+c.o.plant+')':'');}
+// controllo al salvataggio, con rilettura aggiornata degli altri file del dipendente
+// items: [{emp,di,ing,usc}] → Promise<[{emp,di,day,ing,usc,c}]>
+function ovCheck(mode,items){
+  if(bridgeMode)return Promise.resolve([]);
+  items=items.filter(function(it){return ovRange(it.ing,it.usc);});
+  if(!items.length)return Promise.resolve([]);
+  var data=mode==='ats'?atsData:coopData,M=ovYM(mode);
+  return ovBuild(mode).then(function(){
+    // file da rileggere: dove compare almeno uno dei dipendenti da controllare
+    var need={};
+    items.forEach(function(it){ovOthers(mode,it.emp).forEach(function(o){if(o.fileId)need[o.fileId]=1;});});
+    var files=ovMonthFiles(M.y,M.m).filter(function(f){return need[f.id];});
+    var fresh={};
+    return files.reduce(function(pr,f){
+      return pr.then(function(){return ovReadFile(mode,f,M.y,M.m).then(function(rows){fresh[f.id]=rows;}).catch(function(e){console.warn('[WMS] sovrapposizioni: rilettura '+f.name+' non riuscita, uso i dati già letti',e&&e.message);});});
+    },Promise.resolve()).then(function(){
+      // aggiorna l'indice con i dati appena letti
+      var ix=_ovIdx[mode];
+      if(ix&&ix.key===mode+'|'+M.y+'-'+M.m)Object.keys(fresh).forEach(function(fid){
+        ix.rows=ix.rows.filter(function(r){return r.fileId!==fid;});
+        fresh[fid].forEach(function(r){if(items.some(function(it){return ovSameEmp(r,it.emp);}))ix.rows.push(r);});
+      });
+      var out=[];
+      items.forEach(function(it){
+        var day=data.dates[it.di]&&data.dates[it.di].day;if(!day)return;
+        var oth=ovOthers(mode,it.emp).map(function(o){
+          if(o.live||!fresh[o.fileId])return o;
+          var fr=fresh[o.fileId].find(function(r){return ovSameEmp(r,it.emp);});
+          return fr||{byDay:{}};
+        });
+        // le righe "live" in griglia: si controllano anche sul file appena riletto
+        Object.keys(fresh).forEach(function(fid){fresh[fid].forEach(function(r){if(ovSameEmp(r,it.emp)&&r.fileId!==ovFid(mode,it.emp))oth.push(r);});});
+        var c=ovConflict(oth,day,ovRange(it.ing,it.usc));
+        if(c)out.push({emp:it.emp,di:it.di,day:day,ing:it.ing,usc:it.usc,c:c});
+      });
+      return out;
+    });
+  });
+}
+function ovShow(conf,titolo,nota){
+  var M=ovYM(curSec==='coop'?'coop':'ats');
+  var h=conf.slice(0,30).map(function(x){
+    var nome=x.emp.nom2||x.emp.nome||'';
+    return '<div style="padding:6px 0;border-bottom:1px dashed rgba(127,127,127,.2)"><strong>'+esc(nome)+'</strong> — '+('0'+x.day).slice(-2)+'/'+('0'+M.m).slice(-2)
+      +'<br><span style="color:var(--red)">'+esc(x.ing)+'–'+esc(x.usc)+'</span> si sovrappone a <strong>'+esc(x.c.ing)+'–'+esc(x.c.usc)+'</strong> nel file di <strong>'+esc(ovLabel(x.c))+'</strong></div>';
+  }).join('')+(conf.length>30?'<div style="color:var(--muted);padding-top:6px">…e altri '+(conf.length-30)+'</div>':'');
+  document.getElementById('ovTitle').textContent=titolo||'⛔ Orario sovrapposto';
+  document.getElementById('ovBody').innerHTML=(nota?'<div style="font-size:12px;color:var(--muted);margin-bottom:8px">'+esc(nota)+'</div>':'')+h
+    +'<div style="font-size:12px;color:var(--muted);margin-top:10px">Lo stesso dipendente non può essere presente in due posti nello stesso orario: correggi l\'orario, oppure fai correggere quello dell\'altro responsabile.</div>';
+  mOpen('moOverlap');
+  logEvent({area:'Presenze',azione:'Orario sovrapposto bloccato',sez:curSec==='coop'?'Coop':'ATS',dip:conf.map(function(x){return x.emp.nom2||x.emp.nome;}).slice(0,5).join(', '),
+    det:conf.slice(0,5).map(function(x){return x.day+': '+x.ing+'-'+x.usc+' vs '+x.c.ing+'-'+x.c.usc+' ('+ovLabel(x.c)+')';}).join(' | ')});
+}
+
 // ═══ CARICAMENTO DATI ACCESSORI CON RIPROVA AUTOMATICA ═══
 // Note, commesse, ritardi e conferme: se Google rallenta (429) non si blocca la pagina.
 // La griglia si apre, compare una barra gialla e il tool riprova da solo (15s, 30s, 45s, 60s).
