@@ -527,6 +527,7 @@ body.is-light #appShell{--viz-1:#2a78d6;--viz-track:rgba(100,116,139,.12);--s1:#
           <button class="btn ghost sm" onclick="RialT.apri()" title="Pezzi trovati fisicamente: carichi un Excel con Seriale e PartNumber, il tool cerca l'ingresso nei movimenti e, se non sono usciti, crea la scheda. Serve la password">📋 Riallinea con template</button>
           <button class="btn ghost sm" onclick="Bon.apri()" title="Ricarica l'Excel di Giacenze con i dati mancanti compilati (FR, material…): cambia solo quello che hai scritto. Serve la password">⬆ Bonifica da Excel</button>
           <button class="btn ghost sm" id="gRett" style="display:none" onclick="Rett.aggiungi()" title="Solo admin: aggiungi un pezzo presente a scaffale ma mancante a sistema (movimento interno, non va in fatturazione)">＋ Rettifica: aggiungi pezzo</button>
+          <button class="btn ghost sm" id="gRegIn" style="display:none" onclick="Rett.regIngresso()" title="Solo admin: per le schede filtrate in giacenza senza movimento di ingresso (es. aggiunte con rettifica) registra il movimento IN con la data reale di ingresso: va in Easyloader INBOUND">📥 Registra ingresso</button>
         </div>
       </div>
       <div class="stats" id="gStats"></div>
@@ -2412,7 +2413,8 @@ var Ingresso = {
     return fatti.length;
   },
   // movimento IN mancante di una scheda venuta da un ingresso interrotto: prima cerca un movimento già scritto (si collega), solo se non c'è lo crea
-  creaMovIn: async function (US) {
+  // ext (facoltativo, da Giacenze → Registra ingresso): { data, ora, mittente, awb, vettore, ddt, po, nota } → data in hub = data reg. VLT = ext.data
+  creaMovIn: async function (US, ext) {
     var H = await Ingresso.heads(), tM = H.MOVIMENTI, tU = DB.t.UNITA, mBase = parseInt(DB.param('mov_id_base', ''), 10); if (isNaN(mBase)) throw new Error('mov_id_base mancante');
     var M = await DB.loadCols(DB.id, 'MOVIMENTI', ['id_mov', 'id_unita', 'direzione', 'seriale']);
     if (!DB.t.RICEZIONI) await DB.loadTables(['RICEZIONI']);
@@ -2428,9 +2430,11 @@ var Ingresso = {
         u.id_mov_in = idM; upd.push({ range: tU.cell('id_mov_in', u._r), values: [[idM]] }); fatti.push({ id: u.id_unita, mov: idM, creato: false }); return;
       }
       var r = RI[L.s(u.id_ricezione)] || {}, d = L.normDate(u.data_in) || L.s(u.creato_il).slice(0, 10), reg = L.s(u.creato_il).slice(0, 10) || d, v = DB.vltMap[u.fr] || {};
-      nuovi.push({ data_ora: d + ' ' + (L.s(u.creato_il).slice(11) || '00:00:00'), data_registrazione_vlt: reg, posizione_note: (u.tipo === 'FAULTY' || u.tipo === 'GOOD') ? Blk.nota(d, reg) : [u.ubicazione, u.n_plt].filter(Boolean).join(' / '), direzione: 'IN', causale: 'INGRESSO',
+      var ora = L.s(u.creato_il).slice(11) || '00:00:00';
+      if (ext) { d = ext.data; reg = ext.data; ora = ext.ora || ora; r = { po_mrn: ext.po, mittente: ext.mittente, awb: ext.awb, vettore: ext.vettore, ddt_mittente: ext.ddt }; }
+      nuovi.push({ data_ora: d + ' ' + ora, data_registrazione_vlt: reg, posizione_note: (u.tipo === 'FAULTY' || u.tipo === 'GOOD') ? Blk.nota(d, reg) : [u.ubicazione, u.n_plt].filter(Boolean).join(' / '), direzione: 'IN', causale: 'INGRESSO',
         seriale: u.seriale, pn: u.pn, mnft: u.mnft, tipo: u.tipo, fr: u.fr, rma: u.rma, po_mrn: r.po_mrn || '', controparte: r.mittente || '', awb: r.awb || '', vettore: r.vettore || '', ddt: r.ddt_mittente || '', riparatore: u.riparatore, ubicazione_a: u.ubicazione,
-        operatore: u.creato_da, operatore_sigla: App.sigla(u.creato_da), note: u.note, stato_vlt: v.stato || '', origine: 'APP', id_unita: u.id_unita, id_ricezione: L.s(u.id_ricezione) });
+        operatore: ext ? Auth.email : u.creato_da, operatore_sigla: App.sigla(ext ? Auth.email : u.creato_da), note: ext ? [L.s(u.note), 'ingresso registrato da Giacenze il ' + L.itDate(L.isoToday()) + (ext.nota ? ': ' + ext.nota : '')].filter(Boolean).join(' · ') : u.note, stato_vlt: v.stato || '', origine: ext ? 'GIACENZA' : 'APP', id_unita: u.id_unita, id_ricezione: L.s(u.id_ricezione) });
       per.push(u);
     });
     if (nuovi.length) {
@@ -2979,6 +2983,7 @@ var Giacenze = {
   render: function () {
     if (!$('gHead')) return;
     if ($('gRett')) $('gRett').style.display = App.isAdmin ? '' : 'none';
+    if ($('gRegIn')) $('gRegIn').style.display = App.isAdmin ? '' : 'none';
     var g = Giacenze.grid(); g.render();
     var list = g.visibili || [], by = {}; list.forEach(function (u) { by[u.tipo] = (by[u.tipo] || 0) + 1; });
     var nb = list.filter(function (u) { return u.stato === 'BLOCCATO'; }).length, na = list.filter(function (u) { return u.stato === 'IN_ATTESA'; }).length;
@@ -3938,7 +3943,7 @@ var Rett = {
     var mags = DB.t.MAGAZZINI.rows.map(function (m) { return m.codice; });
     var f = function (lab, id, extra) { return '<div class="fg"><span class="fl">' + lab + '</span>' + (extra || '<input class="fc mono" id="' + id + '" autocomplete="off">') + '</div>'; };
     Modal.html('Rettifica: aggiungi pezzo',
-      '<div style="font-size:13px;margin-bottom:8px">Per un pezzo <b>presente a scaffale ma mancante a sistema</b>. Non è un ingresso: niente movimento IN, non va in fatturazione. Resta tracciato con un movimento interno e nel Log.</div>' +
+      '<div style="font-size:13px;margin-bottom:8px">Per un pezzo <b>presente a scaffale ma mancante a sistema</b>. Di base non è un ingresso: niente movimento IN, non va in fatturazione; resta tracciato con un movimento interno e nel Log. Se invece il pezzo è <b>entrato davvero</b> e non era mai stato registrato, spunta <b>Registra anche l\'ingresso</b> in fondo.</div>' +
       '<div class="g-var">' +
       f('Seriale *', 'rtSer', '<input class="fc mono" id="rtSer" autocomplete="off" onchange="Rett.proponi()" onkeydown="if(event.key===\'Enter\'){event.preventDefault();Rett.proponi()}">') +
       f('Tipo *', 'rtTipo', '<select class="fc" id="rtTipo" onchange="Rett.mag()">' + TIPI.map(function (t) { return '<option>' + t + '</option>'; }).join('') + '</select>') +
@@ -3946,11 +3951,65 @@ var Rett = {
       f('Magazzino', 'rtMag', '<select class="fc" id="rtMag">' + mags.map(function (m) { return '<option>' + esc(m) + '</option>'; }).join('') + '</select>') +
       f('Ubicazione', 'rtUbi') + f('Destinazione (GOOD)', 'rtDest', '<input class="fc" id="rtDest" list="dlDestinazioni" data-solo="dest" autocomplete="off" placeholder="vuoto = dal deposito VLT">') +
       '</div><div class="hint" id="rtInfo" style="margin-top:6px"></div>' +
-      '<div class="fg" style="margin-top:8px"><span class="fl">Motivo *</span><input class="fc" id="rtMotivo" autocomplete="off" placeholder="es. trovato a scaffale all\'inventario del …"></div><div class="hint" id="rtErr"></div>',
+      '<div class="fg" style="margin-top:8px"><span class="fl">Motivo *</span><input class="fc" id="rtMotivo" autocomplete="off" placeholder="es. trovato a scaffale all\'inventario del …"></div>' +
+      '<label class="hint" style="display:flex;gap:6px;align-items:center;margin-top:10px"><input type="checkbox" id="rtConIn" onchange="$(\'raBox\').style.display=this.checked?\'\':\'none\'"> <b>Registra anche l\'ingresso</b>: movimento IN con la data reale (data in hub = data reg. VLT), va nell\'Easyloader INBOUND e in fatturazione</label>' +
+      Rett.campiIn('ra').replace('class="g-var"', 'class="g-var" style="display:none;margin-top:6px"') + '<div class="hint" id="rtErr"></div>',
       [{ label: 'Annulla', cls: 'ghost' }, { label: 'Aggiungi in giacenza', cls: 'green', keep: true, fn: function () { Rett.salvaNuovo(); } }], true);
     Rett.mag(); setTimeout(function () { var e = $('rtSer'); if (e) e.focus(); }, 60);
   },
   mag: function () { var t = $('rtTipo') && $('rtTipo').value, e = $('rtMag'); if (!e) return; var m = t === 'NEW' || t === 'REUSE' ? 'HUB_MAGAZZINO' : (t === 'SCRAP' ? 'SCRAP' : 'HUB_GUASTI'); if ([].some.call(e.options, function (o) { return o.value === m; })) e.value = m; },
+  // campi dell'ingresso (data reale, mittente, AWB…): usati da "Registra ingresso" e dalla spunta in "Rettifica: aggiungi pezzo"
+  campiIn: function (pre) {
+    var f = function (lab, id, x) { return '<div class="fg"><span class="fl">' + lab + '</span>' + (x || '<input class="fc mono" id="' + id + '" autocomplete="off">') + '</div>'; };
+    return '<div class="g-var" id="' + pre + 'Box">' + f('Data ingresso *', pre + 'Data', '<input class="fc" type="date" id="' + pre + 'Data" max="' + L.isoToday() + '">') +
+      f('Mittente', pre + 'Mitt', '<input class="fc" id="' + pre + 'Mitt" list="dlControparti" data-solo="cp" autocomplete="off">') + f('AWB', pre + 'Awb') + f('Vettore', pre + 'Vet', '<input class="fc" id="' + pre + 'Vet" list="dlVettori" autocomplete="off">') + f('DDT mittente', pre + 'Ddt') + f('PO/MRN', pre + 'Po') + '</div>';
+  },
+  // legge e controlla i campi: null se manca qualcosa (messaggio in errFn)
+  leggiIn: async function (pre, errFn) {
+    var g = function (id) { var e = $(pre + id); return e ? L.s(e.value) : ''; };
+    var d = g('Data'); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) { errFn('Indica la data di ingresso'); return null; }
+    if (d > L.isoToday()) { errFn('La data di ingresso non può essere nel futuro'); return null; }
+    var max = parseInt(DB.param('ingresso_giorni_lavorativi_max', '5'), 10) || 5, n = Ingresso.ggLav(d);
+    if (n > max && !confirm('La data di ingresso ' + L.itDate(d) + ' è di ' + n + ' giorni lavorativi fa: il movimento viene registrato con questa data (storico, non di oggi). Confermi?')) return null;
+    return { data: d, ora: L.nowStamp().slice(11), mittente: g('Mitt'), awb: g('Awb').toUpperCase(), vettore: g('Vet'), ddt: g('Ddt'), po: g('Po') };
+  },
+  // movimento IN vero (va nell'export Easyloader INBOUND) per schede in giacenza senza ingresso, con la data reale: data in hub = data reg. VLT
+  movIn: async function (US, ext, motivo) {
+    var tU = DB.t.UNITA, now = L.nowStamp(), upd = [];
+    US.forEach(function (u) {
+      var ch = { data_in: ext.data, modificato_il: now, modificato_da: App.chi().email, rev: String((parseInt(u.rev, 10) || 1) + 1) };
+      Object.keys(ch).forEach(function (h) { if (h in tU.idx) { upd.push({ range: tU.cell(h, u._r), values: [[String(ch[h])]] }); u[h] = String(ch[h]); } });
+    });
+    if (upd.length) await API.batchUpdate(DB.id, upd, true);
+    var k = await Ingresso.creaMovIn(US, Object.assign({ nota: motivo }, ext));
+    API.append(DB.id, 'LOG', [App.log('INGRESSO_REGISTRATO_DA_GIACENZA', 'MOVIMENTI', US.map(function (u) { return u.id_mov_in; }).join(', '), { data_ingresso: ext.data, mittente: ext.mittente, awb: ext.awb, ddt: ext.ddt, motivo: motivo, schede: US.map(function (u) { return { id: u.id_unita, seriale: u.seriale, pn: u.pn, tipo: u.tipo, mov: u.id_mov_in }; }) })], true).catch(function () { });
+    Sto.dati.cur = null;
+    return k;
+  },
+  regIngresso: function () {
+    if (!App.isAdmin) return;
+    var U = (Giacenze.grid().visibili || []).filter(function (u) { return Giacenze.A_MAG.indexOf(u.stato) >= 0 && !L.s(u.id_mov_in); });
+    if (!U.length) { toast('Tra le schede filtrate non ce n\'è nessuna in giacenza senza movimento di ingresso', 'warn'); return; }
+    Rett._U = U;
+    Modal.html('📥 Registra ingresso mancante',
+      '<div class="hint" style="margin-bottom:8px">Schede <b>in giacenza senza movimento di ingresso</b> tra quelle filtrate (es. aggiunte con rettifica). Spunta quelle da registrare: per ognuna nasce un <b>movimento IN</b> con la <b>data reale di ingresso</b> (data in hub = data registrazione VLT, anche se vecchia), che entra nell\'export Easyloader INBOUND e in fatturazione. La scheda prende la stessa data.</div>' +
+      '<div class="tbl-wrap modal-scroll" style="max-height:32vh"><table><thead><tr><th><input type="checkbox" id="riTutti"></th><th>Scheda</th><th>Tipo</th><th>Seriale</th><th>P/N</th><th>FR</th><th>Entrata</th><th style="min-width:280px">Note</th></tr></thead><tbody>' +
+      U.map(function (u, i) { return '<tr><td><input type="checkbox" class="riSel" data-i="' + i + '"></td><td class="mono">' + esc(u.id_unita) + '</td><td>' + esc(u.tipo) + '</td><td class="mono">' + esc(u.seriale) + '</td><td class="mono">' + esc(u.pn) + '</td><td class="mono">' + esc(u.fr) + '</td><td>' + esc(L.itDate(u.data_in)) + '</td><td>' + esc(u.note) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+      '<div style="margin-top:10px">' + Rett.campiIn('ri') + '</div>' +
+      '<div class="fg" style="margin-top:8px"><span class="fl">Motivo *</span><input class="fc" id="riMotivo" autocomplete="off" placeholder="es. pezzo trovato sul bancale scrap, entrato il … e mai registrato"></div><div class="hint" id="riErr"></div>',
+      [{ label: 'Annulla', cls: 'ghost' }, { label: '📥 Registra ingresso', cls: 'green', keep: true, fn: async function () {
+        var err = function (t) { $('riErr').textContent = t; $('riErr').className = 'hint err'; };
+        var sel = [].filter.call(document.querySelectorAll('.riSel'), function (c) { return c.checked; }).map(function (c) { return Rett._U[+c.dataset.i]; });
+        if (!sel.length) return err('Spunta almeno una scheda');
+        var motivo = L.s($('riMotivo').value); if (!motivo) return err('Scrivi il motivo');
+        var ext = await Rett.leggiIn('ri', err); if (!ext) return;
+        if (!(await Modal.confirm('Registra ' + sel.length + ' ingressi', sel.length + ' movimenti IN con data in hub e registrazione VLT ' + L.itDate(ext.data) + (ext.mittente ? ', mittente ' + ext.mittente : '') + '.\nEntrano nell\'export Easyloader INBOUND (fatturazione) del periodo di quella data.'))) return;
+        Modal.open('Registra ingresso', 'Scrivo i movimenti…', []);
+        try { var k = await Rett.movIn(sel, ext, motivo); Modal.close(); toast(k + ' ingressi registrati con data ' + L.itDate(ext.data), 'ok'); Giacenze.render(); App.syncInfo(); }
+        catch (e) { Modal.open('Errore', e.message); }
+      } }], true);
+    $('riTutti').onchange = function () { var v = this.checked; document.querySelectorAll('.riSel').forEach(function (c) { c.checked = v; }); };
+  },
   salvaNuovo: async function () {
     var err = function (t) { $('rtErr').textContent = t; $('rtErr').className = 'hint err'; };
     var g = function (id) { return L.s($(id).value); };
@@ -3961,6 +4020,7 @@ var Rett = {
     if (!motivo) return err('Scrivi il motivo');
     var dd = App.dupGiac(ser, pn);
     if (dd.stesso) return err('Seriale già in giacenza con lo stesso P/N: ' + dd.stesso.id_unita);
+    var ext = null; if ($('rtConIn') && $('rtConIn').checked) { ext = await Rett.leggiIn('ra', err); if (!ext) return; }
     if (dd.altri.length && !confirm('Seriale già in giacenza con P/N diverso (' + App.pnElenco(dd.altri) + '): aggiungo un pezzo distinto?')) return;
     Modal.progress('Salvataggio…');
     try {
@@ -3973,8 +4033,9 @@ var Rett = {
       await API.batchUpdate(DB.id, [{ range: tU.cell('id_unita', rU), values: [[o.id_unita]] }]);
       var x = {}; tU.header.forEach(function (h) { x[h] = o[h] === undefined ? '' : String(o[h]); }); x._r = rU; tU.rows.push(x);
       var H = await Ingresso.heads();
-      await Spec.traccia(H, x, 'RETTIFICA INVENTARIO · aggiunto in giacenza: ' + motivo, { seriale: ser, fr: fr, tipo: tipo, pn: pn, motivo: motivo }, 'RETTIFICA_AGGIUNTO', 'UNITA', o.id_unita, 'RETTIFICA_IN');
-      Modal.close(); toast(ser + ' aggiunto in giacenza (' + o.id_unita + ')', 'ok'); Giacenze.render(); App.syncInfo();
+      await Spec.traccia(H, x, 'RETTIFICA INVENTARIO · aggiunto in giacenza: ' + motivo, { seriale: ser, fr: fr, tipo: tipo, pn: pn, motivo: motivo, ingresso: ext ? ext.data : '' }, 'RETTIFICA_AGGIUNTO', 'UNITA', o.id_unita, 'RETTIFICA_IN');
+      if (ext) { Modal.progress('Registro il movimento di ingresso…'); await Rett.movIn([x], ext, motivo); }
+      Modal.close(); toast(ser + ' aggiunto in giacenza (' + o.id_unita + ')' + (ext ? ' con ingresso del ' + L.itDate(ext.data) + ' (' + x.id_mov_in + ')' : ''), 'ok'); Giacenze.render(); App.syncInfo();
     } catch (e) { Modal.progress(''); err(e.message); }
   }
 };
