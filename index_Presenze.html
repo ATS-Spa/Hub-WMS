@@ -3733,7 +3733,15 @@ function renderSection(sec, emps, data, opts){
     }
   });
   h+='</tbody></table></div>';
+  // ridisegno senza "salti": conserva la posizione di scorrimento (verticale e orizzontale)
+  var _ce=document.getElementById(opts.contentId),_sc=[];
+  if(_ce){[_ce].concat([].slice.call(_ce.querySelectorAll('*')).filter(function(x){return x.scrollTop||x.scrollLeft;}).slice(0,4))
+    .forEach(function(x,i){_sc.push([i===0?null:x.className,x.scrollTop,x.scrollLeft]);});}
   setEl(opts.contentId,h);
+  if(_ce&&_sc.length){
+    _ce.scrollTop=_sc[0][1];_ce.scrollLeft=_sc[0][2];
+    _sc.slice(1).forEach(function(v){var x=v[0]&&_ce.getElementsByClassName(String(v[0]).split(' ')[0])[0];if(x){x.scrollTop=v[1];x.scrollLeft=v[2];}});
+  }
   if(!opts.totVisible){
     setTimeout(function(){document.querySelectorAll('.'+totClass+',.'+totTdClass).forEach(function(el){el.style.display='none';});},10);
   }
@@ -5411,6 +5419,10 @@ function editOrGeneric(td,ei,field,di,mode,_ok){
 // ═══════════════════════════════════════════════════════════
 //  AUTO-REFRESH
 // ═══════════════════════════════════════════════════════════
+// impronta dei dati in griglia: l'aggiornamento automatico ridisegna la tabella solo se qualcosa è cambiato
+function empsSig(list){
+  try{return JSON.stringify((list||[]).map(function(e){return[e.nome,e.nom2,e.sap||e.id,e.sigla,e.ingresso,e.uscita,e.pausa,e.notes,e.ritardo,e.commesse,e.conf];}));}catch(x){return String(Math.random());}
+}
 function startAutoRefresh(){
   clearInterval(autoRefreshTimer);
   if(autoRefreshInterval<=0)return;
@@ -5422,6 +5434,7 @@ function startAutoRefresh(){
         return parseSheetValues(vals,y,m,atsFileId,atsData.sheetName,'ats');
       }).then(function(d){
         if(aBusy||aGen0!==aEditGen)return; // modifiche locali durante la lettura: non applicare
+        var _sig0=empsSig(atsEmps);
         d.employees.forEach(function(ne){
           var neSap=String(ne.sap||ne.id||'').trim();
           var neNome=(ne.nome||'').trim().toLowerCase();
@@ -5443,7 +5456,8 @@ function startAutoRefresh(){
           if(!ex)return;
           mergeRemoteEmp(ex,ne);
         });
-        atsRender();lastRefreshTimeAts=new Date();updateRefreshBadges();
+        if(empsSig(atsEmps)!==_sig0)atsRender(); // nessun cambiamento: niente ridisegno
+        lastRefreshTimeAts=new Date();updateRefreshBadges();
       }).catch(function(){});
     }
     if(coopFileId&&coopData&&!cBusy){
@@ -5453,6 +5467,7 @@ function startAutoRefresh(){
         return parseSheetValues(vals,y,m,coopFileId,coopData.sheetName,'coop');
       }).then(function(d){
         if(cBusy||cGen0!==cEditGen)return; // modifiche locali durante la lettura: non applicare
+        var _sig0=empsSig(coopEmps);
         d.employees.forEach(function(ne){
           var neSap=String(ne.sap||ne.id||'').trim();
           var neNome=(ne.nom2||ne.nome||'').trim().toLowerCase();
@@ -5474,7 +5489,8 @@ function startAutoRefresh(){
           if(!ex)return;
           mergeRemoteEmp(ex,ne);
         });
-        coopRender();lastRefreshTimeCoop=new Date();updateRefreshBadges();
+        if(empsSig(coopEmps)!==_sig0)coopRender();
+        lastRefreshTimeCoop=new Date();updateRefreshBadges();
       }).catch(function(){});
     }
   },autoRefreshInterval*60*1000);
@@ -7967,8 +7983,10 @@ function ovBuild(mode){
       }).catch(function(e){console.warn('[WMS] sovrapposizioni: '+f.name+' non letto:',e&&e.message);});
     }).then(function(){return new Promise(function(r){setTimeout(r,250);});});
   },Promise.resolve()).then(function(){
-    if(_ovIdx[mode]!==idx)return;
-    if(mode==='ats'&&atsData)atsRender();else if(mode==='coop'&&coopData)coopRender();
+    if(_ovIdx[mode]!==idx||!idx.rows.length)return;
+    var emps2=mode==='ats'?atsEmps:coopEmps,data2=mode==='ats'?atsData:coopData;if(!data2)return;
+    var trovate=emps2.some(function(e){return data2.dates.some(function(dt,di){return !!ovDay(mode,e,di);});});
+    if(trovate){if(mode==='ats')atsRender();else coopRender();}
   });
   _ovIdx[mode]=idx;
   return idx.p;
