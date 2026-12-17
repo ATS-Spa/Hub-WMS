@@ -12032,7 +12032,8 @@ App.frPrec = function (o) {
     if (App._frpU !== UR || App._frpUN !== UR.length) { var um = {}; UR.forEach(function (x) { if (x.id_unita) um[x.id_unita] = x; }); App._frpUM = um; App._frpU = UR; App._frpUN = UR.length; }
     var u = App._frpUM[o.id_unita]; if (u && u !== o) nota(u.note);
   }
-  return out.join(' · ');
+  // con lo stato VLT di ciascun FR vecchio, per non confonderlo con lo stato dell'FR attuale: "133826 (Aborted)"
+  return out.map(function (f) { var v = DB.vltMap && (DB.vltMap[f] || DB.vltMap[L.frKey(f)]); return f + ' (' + (v ? L.s(v.stato) || '—' : 'non in VLT') + ')'; }).join(' · ');
 };
 
 // ───────────────────────── KPI (performance FLM, base BPR mensile) ─────────────────────────
