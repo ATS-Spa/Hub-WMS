@@ -1231,13 +1231,75 @@ function makeStore(schema) {
         body: {}
       });
     },
-    async backupSheet(sheet) {
+    // marca temporale per i nomi dei backup: aaaammgg_hhmmss
+    stamp() {
+      const d = new Date();
+      const p = n => String(n).padStart(2, '0');
+      return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+    },
+    // elenco dei fogli di backup (BK_<FOGLIO>_<aaaammgg>_<hhmmss>[_PRE]) presenti nel file
+    async listBackups() {
+      const meta = await gcall(S.url('?fields=sheets.properties(title,sheetId)'));
+      const out = [];
+      (meta.sheets || []).forEach(x => {
+        const t = x.properties.title;
+        const m = /^BK_(GIACENZA|INVENTARIO|LOG)_(\d{8}_\d{6})(_PRE)?$/.exec(t);
+        if (m) out.push({
+          title: t,
+          sheet: m[1],
+          stamp: m[2],
+          pre: !!m[3]
+        });
+      });
+      return out;
+    },
+    // Ripristina un foglio da un backup: il foglio attuale viene rinominato BK_<FOGLIO>_<preStamp>_PRE
+    // e una copia del backup prende il suo posto (una sola batchUpdate: o riesce tutto o non cambia nulla).
+    async restoreFromBackup(backupTitle, preStamp) {
+      const m = /^BK_(GIACENZA|INVENTARIO|LOG)_\d{8}_\d{6}(_PRE)?$/.exec(backupTitle);
+      if (!m) throw new Error('Nome backup non valido: ' + backupTitle);
+      const live = m[1];
+      const meta = await gcall(S.url('?fields=sheets.properties(title,sheetId,index)'));
+      const all = meta.sheets || [];
+      const b = all.find(x => x.properties.title === backupTitle);
+      const l = all.find(x => x.properties.title === live);
+      if (!b) throw new Error('Backup non trovato: ' + backupTitle);
+      const pre = 'BK_' + live + '_' + preStamp + '_PRE';
+      const requests = [];
+      if (l) requests.push({
+        updateSheetProperties: {
+          properties: {
+            sheetId: l.properties.sheetId,
+            title: pre
+          },
+          fields: 'title'
+        }
+      });
+      requests.push({
+        duplicateSheet: {
+          sourceSheetId: b.properties.sheetId,
+          newSheetName: live,
+          insertSheetIndex: l ? l.properties.index : 0
+        }
+      });
+      await gcall(S.url(':batchUpdate'), {
+        method: 'POST',
+        body: {
+          requests
+        }
+      });
+      S.invalidate();
+      return {
+        foglio: live,
+        da: backupTitle,
+        copia_precedente: l ? pre : null
+      };
+    },
+    async backupSheet(sheet, stamp) {
       const meta = await gcall(S.url('?fields=sheets.properties(title,sheetId)'));
       const s = (meta.sheets || []).find(x => x.properties.title === sheet);
       if (!s) return null;
-      const d = new Date();
-      const p = n => String(n).padStart(2, '0');
-      const name = 'BK_' + sheet + '_' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '_' + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds());
+      const name = 'BK_' + sheet + '_' + (stamp || S.stamp());
       await gcall(S.url(':batchUpdate'), {
         method: 'POST',
         body: {
@@ -2226,6 +2288,78 @@ async function api(action) {
             success: true,
             imported: rows.length,
             backup
+          };
+        }
+
+      // ---------- RESET MODULO e BACKUP (solo admin) ----------
+      // Copia GIACENZA, INVENTARIO e LOG in fogli BK_… dello stesso file e poi li svuota (resta l'intestazione).
+      // Il LOG riparte con una sola riga RESET_MODULO. Se una copia non riesce, non viene svuotato nulla.
+      case 'resetModulo':
+        {
+          if (!Auth.user || !Auth.user.isAdmin) throw new Error('Operazione riservata agli admin');
+          const stamp = DB.stamp();
+          const fogli = ['GIACENZA', 'INVENTARIO', 'LOG'];
+          const backups = [];
+          for (const sh of fogli) {
+            let b = null;
+            try {
+              b = await DB.backupSheet(sh, stamp);
+            } catch (err) {
+              throw new Error('Copia di ' + sh + ' non riuscita, reset annullato (nulla è stato svuotato' + (backups.length ? '; copie già create: ' + backups.join(', ') : '') + '): ' + err.message);
+            }
+            if (b) backups.push(b);
+          }
+          for (const sh of fogli) await DB.clearData(sh);
+          await DB.log([{
+            azione: 'RESET_MODULO',
+            entita: 'MODULO',
+            chiave: Auth.user.commessa || '',
+            dettaglio: {
+              commessa: Auth.user.commessa || '',
+              motivo: payload.motivo || '',
+              backup: backups
+            }
+          }]);
+          return {
+            success: true,
+            backups
+          };
+        }
+      case 'listBackups':
+        {
+          if (!Auth.user || !Auth.user.isAdmin) throw new Error('Operazione riservata agli admin');
+          return {
+            data: await DB.listBackups()
+          };
+        }
+      case 'restoreBackup':
+        {
+          if (!Auth.user || !Auth.user.isAdmin) throw new Error('Operazione riservata agli admin');
+          const titles = payload.titles || [];
+          if (!titles.length) throw new Error('Nessun backup selezionato');
+          const preStamp = DB.stamp();
+          const ripristinati = [],
+            precedenti = [];
+          for (const t of titles) {
+            const r = await DB.restoreFromBackup(t, preStamp);
+            ripristinati.push(r.foglio);
+            if (r.copia_precedente) precedenti.push(r.copia_precedente);
+          }
+          await DB.ensureSchema(); // completa eventuali colonne nuove mancanti nei backup più vecchi
+          await DB.log([{
+            azione: 'RIPRISTINO_BACKUP',
+            entita: 'MODULO',
+            chiave: Auth.user.commessa || '',
+            dettaglio: {
+              backup: titles,
+              copie_precedenti: precedenti,
+              motivo: payload.motivo || ''
+            }
+          }]);
+          return {
+            success: true,
+            ripristinati,
+            precedenti
           };
         }
 
@@ -7979,11 +8113,15 @@ function ProtectModal() {
     _useState160 = _slicedToArray(_useState159, 2),
     busy = _useState160[0],
     setBusy = _useState160[1];
+  const _typ = useState(''),
+    typ = _typ[0],
+    setTyp = _typ[1]; // testo da digitare per conferma (opts.digita)
   useEffect(() => {
     _protectSetter = r => {
       setReq(r);
       setMot('');
       setPw('');
+      setTyp('');
       setErr('');
     };
     return () => {
@@ -7999,6 +8137,10 @@ function ProtectModal() {
   const conferma = async () => {
     if (req.motivo && !mot.trim()) {
       setErr('Scrivi il motivo');
+      return;
+    }
+    if (req.digita && typ.trim().toUpperCase() !== String(req.digita).toUpperCase()) {
+      setErr('Per confermare scrivi: ' + req.digita);
       return;
     }
     if (!Pwd.impostata()) {
@@ -8037,6 +8179,14 @@ function ProtectModal() {
     autoComplete: "off",
     className: "w-full px-3 py-2 border rounded",
     placeholder: "es. correzione su richiesta del cliente"
+  })), req.digita && /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", {
+    className: "block text-xs font-semibold text-gray-600"
+  }, "Per confermare scrivi ", /*#__PURE__*/React.createElement("code", null, req.digita), " *"), /*#__PURE__*/React.createElement("input", {
+    value: typ,
+    onChange: e => setTyp(e.target.value),
+    autoComplete: "off",
+    className: "w-full px-3 py-2 border rounded",
+    placeholder: req.digita
   })), /*#__PURE__*/React.createElement("div", null, /*#__PURE__*/React.createElement("label", {
     className: "block text-xs font-semibold text-gray-600"
   }, "Password *"), /*#__PURE__*/React.createElement("input", {
@@ -8932,7 +9082,34 @@ function LogView(_ref11) {
   }, "Caricamento log...");
   return /*#__PURE__*/React.createElement("div", {
     className: "space-y-4 fill-view"
+  }, rip && /*#__PURE__*/React.createElement("div", {
+    className: "modal-overlay",
+    style: { zIndex: 150 },
+    onClick: () => !resBusy && setRip(null)
   }, /*#__PURE__*/React.createElement("div", {
+    className: "bg-white rounded-lg shadow-2xl p-5 max-w-lg w-full space-y-3",
+    style: { maxHeight: '85vh', overflowY: 'auto' },
+    onClick: e => e.stopPropagation()
+  }, /*#__PURE__*/React.createElement("h3", { className: "text-lg font-bold" }, "\u267B\uFE0F Ripristina da backup"), /*#__PURE__*/React.createElement("p", { className: "text-xs text-gray-600" }, "Spunta il backup da riportare in vita (uno per foglio). Lo stato attuale viene prima salvato come ", /*#__PURE__*/React.createElement("code", null, "BK_\u2026_PRE"), "."), rip.loading && /*#__PURE__*/React.createElement("div", { className: "text-sm" }, "\u23F3 Cerco i backup\u2026"), !rip.loading && !rip.list.length && /*#__PURE__*/React.createElement("div", { className: "text-sm text-gray-600" }, "Nessun backup presente nel file."), rip.list.map(b => /*#__PURE__*/React.createElement("label", {
+    key: b.title,
+    className: "flex items-center gap-2 text-sm border rounded px-2 py-1 cursor-pointer"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: rip.sel.has(b.title),
+    onChange: e => {
+      const n = new Set(rip.sel);
+      e.target.checked ? n.add(b.title) : n.delete(b.title);
+      setRip({ ...rip, sel: n });
+    }
+  }), /*#__PURE__*/React.createElement("span", { className: "font-mono text-xs" }, b.title), b.pre && /*#__PURE__*/React.createElement("span", { className: "text-xs text-gray-500" }, "(stato prima di un ripristino)"))), /*#__PURE__*/React.createElement("div", { className: "flex gap-2" }, /*#__PURE__*/React.createElement("button", {
+    disabled: resBusy || !rip.sel.size,
+    onClick: ripristina,
+    className: "flex-1 bg-gray-700 text-white py-2 rounded disabled:opacity-50"
+  }, resBusy ? '\u23F3' : 'Ripristina (' + rip.sel.size + ')'), /*#__PURE__*/React.createElement("button", {
+    disabled: resBusy,
+    onClick: () => setRip(null),
+    className: "flex-1 bg-gray-200 py-2 rounded"
+  }, "Annulla")))), /*#__PURE__*/React.createElement("div", {
     className: "flex justify-between items-center flex-wrap gap-2"
   }, /*#__PURE__*/React.createElement("h2", {
     className: "text-2xl font-bold text-gray-800"
@@ -9168,6 +9345,12 @@ function DatabaseView(_ref12) {
   const _bo = useState(false),
     bonOpen = _bo[0],
     setBonOpen = _bo[1]; // pannello Bonifica aperto/chiuso
+  const _rs = useState(false),
+    resBusy = _rs[0],
+    setResBusy = _rs[1]; // reset / ripristino in corso
+  const _rp = useState(null),
+    rip = _rp[0],
+    setRip = _rp[1]; // finestra Ripristina: {list, sel:Set, loading}
   const key = DB_KEYS[sheet];
   const cols = DB.cols[sheet] || SCHEMA[sheet];
   const editableCols = cols.filter(c => c !== key);
@@ -9207,6 +9390,64 @@ function DatabaseView(_ref12) {
   useEffect(() => {
     setLimit(150);
   }, [q, fField, fValue, showAnnullati]);
+  // RESET MODULO: copia GIACENZA/INVENTARIO/LOG in fogli BK_… e li svuota; il LOG riparte da una riga
+  const resetModulo = async () => {
+    const com = (Auth.user && Auth.user.commessa) || '';
+    const prot = await askProtect({
+      titolo: 'RESET modulo ' + com,
+      testo: 'Verranno SVUOTATI GIACENZA, INVENTARIO e LOG della commessa ' + com + '.\n' + 'Prima di svuotare, ogni foglio viene copiato nello stesso file Google come BK_<FOGLIO>_<data>: da lì si può ripristinare con il pulsante "Ripristina".\n' + 'Dopo il reset bisogna rifare l\'import della giacenza. Il LOG conterrà solo la riga del reset.\n' + 'Attenzione: ogni reset duplica i fogli e Google Sheets ha un limite di 10 milioni di celle per file; elimina a mano i vecchi BK_ non più utili.',
+      motivo: true,
+      digita: 'RESET ' + com
+    });
+    if (!prot) return;
+    setResBusy(true);
+    try {
+      const r = await api('resetModulo', { motivo: prot.motivo });
+      await afterWrite();
+      alert('✅ Modulo resettato.\nCopie create:\n' + (r.backups || []).join('\n') + '\n\nOra rifai l\'import della giacenza.');
+    } catch (err) {
+      alert('❌ ' + err.message);
+    } finally {
+      setResBusy(false);
+    }
+  };
+  const apriRipristina = async () => {
+    setRip({ list: [], sel: new Set(), loading: true });
+    try {
+      const r = await api('listBackups', {});
+      const list = (r.data || []).sort((a, b) => b.stamp.localeCompare(a.stamp) || a.sheet.localeCompare(b.sheet));
+      setRip({ list, sel: new Set(), loading: false });
+    } catch (err) {
+      setRip(null);
+      alert('❌ ' + err.message);
+    }
+  };
+  const ripristina = async () => {
+    const titles = Array.from(rip.sel);
+    if (!titles.length) return;
+    const sheetsSel = titles.map(t => (/^BK_([A-Z]+)_/.exec(t) || [])[1]);
+    if (new Set(sheetsSel).size !== sheetsSel.length) {
+      alert('Scegli al massimo un backup per ogni foglio (GIACENZA, INVENTARIO, LOG).');
+      return;
+    }
+    const prot = await askProtect({
+      titolo: 'RIPRISTINO da backup',
+      testo: 'Verranno ripristinati:\n' + titles.join('\n') + '\n\nLo stato ATTUALE di questi fogli non va perso: viene rinominato BK_<FOGLIO>_<data>_PRE nello stesso file.',
+      motivo: true
+    });
+    if (!prot) return;
+    setResBusy(true);
+    try {
+      const r = await api('restoreBackup', { titles, motivo: prot.motivo });
+      setRip(null);
+      await afterWrite();
+      alert('✅ Ripristinati: ' + r.ripristinati.join(', ') + '\nStato precedente salvato in:\n' + (r.precedenti || []).join('\n'));
+    } catch (err) {
+      alert('❌ ' + err.message);
+    } finally {
+      setResBusy(false);
+    }
+  };
   const afterWrite = async () => {
     DB.invalidate();
     appCache.giacenza = null;
@@ -9642,6 +9883,20 @@ function DatabaseView(_ref12) {
   })), /*#__PURE__*/React.createElement("span", {
     className: "text-xs text-gray-600"
   }, "(scarica l'Excel, compila/correggi le celle e ricaricalo: riga individuata da ", /*#__PURE__*/React.createElement("code", null, key), "; ", /*#__PURE__*/React.createElement("b", null, "cella vuota = non tocca"), ", ", /*#__PURE__*/React.createElement("code", null, "#SVUOTA"), " = svuota)")), /*#__PURE__*/React.createElement("div", {
+    className: "flex gap-2 flex-wrap items-center border-t border-orange-200 pt-3"
+  }, /*#__PURE__*/React.createElement("span", {
+    className: "text-xs font-semibold text-red-700"
+  }, "Modulo intero:"), /*#__PURE__*/React.createElement("button", {
+    disabled: resBusy,
+    onClick: resetModulo,
+    className: "bg-red-600 text-white px-3 py-2 rounded hover:bg-red-700 disabled:opacity-50"
+  }, resBusy ? '⏳ ' : '', "\uD83D\uDDD1\uFE0F Reset modulo"), /*#__PURE__*/React.createElement("button", {
+    disabled: resBusy,
+    onClick: apriRipristina,
+    className: "bg-gray-700 text-white px-3 py-2 rounded hover:bg-gray-800 disabled:opacity-50"
+  }, "\u267B\uFE0F Ripristina da backup"), /*#__PURE__*/React.createElement("span", {
+    className: "text-xs text-gray-600"
+  }, "(copia e svuota GIACENZA, INVENTARIO e LOG nello stesso file Google; i backup BK_\u2026 restano ripristinabili)")), /*#__PURE__*/React.createElement("div", {
     className: "flex gap-2 flex-wrap items-center"
   }, /*#__PURE__*/React.createElement("span", {
     className: "text-sm"
