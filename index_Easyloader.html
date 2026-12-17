@@ -1378,10 +1378,12 @@ var DB = {
   loadVlt: async function (force) {
     if (force) DB._vltFogli = null;   // rilegge i nomi dei fogli (se qualcuno li ha rinominati)
     var c = force ? null : await DB.cacheGet('vlt');
+    if (c && c.v !== 2) c = null;   /* cache senza pre_stato / data_ultima_modifica (sblocco Pending Service Desk) */
     if (!c || DB.vltStale(c.ts) || (c.rows[0] && !('data_apertura' in c.rows[0]))) if (!(c && c.rows[0] && 'data_apertura' in c.rows[0] && await DB.invariato('vlt', CFG.VLT_ID, c))) {
-      var mod = await DB.modTime(CFG.VLT_ID);
-      var rows = await DB.loadCols(CFG.VLT_ID, await DB.vltFoglio(CFG.VLT_SHEET, CFG.VLT_GID, 'Foglio1'), ['fr_id', 'data_apertura', 'depot_origine', 'f_mat_serial_no', 'f_mat_tmpn', 'awb_cw', 'note', 'stato', 'riparatore', 'advanced_swap', 'f_mat_material']);
-      c = { ts: Date.now(), rows: rows, mod: mod }; await DB.cacheSet('vlt', c);
+      var mod = await DB.modTime(CFG.VLT_ID), fV = await DB.vltFoglio(CFG.VLT_SHEET, CFG.VLT_GID, 'Foglio1');
+      var hV = (((await API.batchGet(CFG.VLT_ID, [API.q(fV) + '!1:1']))[0] || [[]])[0] || []).map(L.s);
+      var rows = await DB.loadCols(CFG.VLT_ID, fV, ['fr_id', 'data_apertura', 'depot_origine', 'f_mat_serial_no', 'f_mat_tmpn', 'awb_cw', 'note', 'stato', 'riparatore', 'advanced_swap', 'f_mat_material'].concat(['pre_stato', 'data_ultima_modifica'].filter(function (x) { return hV.indexOf(x) >= 0; })));
+      c = { ts: Date.now(), rows: rows, mod: mod, v: 2 }; await DB.cacheSet('vlt', c);
     }
     DB.vlt = c; DB.indexVlt();
   },
@@ -1504,6 +1506,7 @@ var App = {
     if (App.isAdmin) setTimeout(Spz.avviso, 8000);
     Chi.load().catch(function () { });
     AckV.load().then(AckV.sync).catch(function (e) { console.warn('ACK VLT: ' + e.message); });
+    SdV.load().then(SdV.sync).catch(function (e) { console.warn('Sblocco Pending SD: ' + e.message); });
     Sync.avvia(); Chat.avvia(); App.autoGiorno(); App.paramBase(); setTimeout(function () { Prop.calcola(); }, 6000); setInterval(function () { Prop.calcola(); }, 300000); Chv.init(); Jun.tab().catch(function () { }); setTimeout(function () { Spec.mov().then(function () { Ingresso.ricalcola(); }).catch(function () { }); }, 3000);
   },
   go: function (k) {
@@ -1610,6 +1613,7 @@ var App = {
         ]);
         if (typeof Rma !== 'undefined' && Rma.loaded) { try { await Rma.autoVlt(false); } catch (e) { } }
         try { AckV.sync().catch(function () { }); } catch (e) { }
+        try { SdV.sync().catch(function () { }); } catch (e) { }
       } else if (DB.vlt && mV) { DB.vlt.ts = Date.now(); try { await DB.cacheSet('vlt', DB.vlt); } catch (e) { } }
       if (mH && DB.huaweiMod !== mH) { var hc = await DB.cacheGet('huawei'); if (!hc || hc.mod !== mH) { await DB.loadHuawei(true); fatto.push('Huawei'); } DB.huaweiMod = mH; }
       if (!auto || App._lkGiorno !== L.isoToday()) { App._lkGiorno = L.isoToday(); await DB.loadLookups(false).catch(function () { }); }   // anagrafiche: una volta al giorno (cambiano dall'app stessa)
@@ -1627,6 +1631,7 @@ var App = {
       await DB.loadTables(DB.SMALL.concat(['UNITA'])); await DB.loadVlt(true);
       try { await DB.loadHuawei(true); } catch (e) { toast('File Huawei non leggibile: ' + e.message, 'ko'); }
       try { await Chi.load(); await AckV.load(); await AckV.sync(); } catch (e) { }
+      try { await SdV.load(); await SdV.sync(); } catch (e) { }
       Ingresso._heads = null;
     if (Rma.loaded) { await DB.loadTables(['RMA_RITORNI', 'SPEDIZIONI', 'SPEDIZIONI_COLLI', 'CARICHI_RMA', 'RMA_PENDING']); await Rma.autoVlt(false); try { await Chi.syncRma(); } catch (e) { toast('Pending per chiusura: ' + e.message, 'ko'); } }
     if (Bal.loaded) await Bal.load(); if (Jun.loaded) await Jun.load(); Sto.dati.cur = null;
@@ -2795,6 +2800,21 @@ App.destDaSigla = function (x) {
   var d = DB.t.DEPOT_VLT.rows.find(function (r) { return L.up(r.sigla) === L.up(x); });
   return d ? (L.s(d.destinazione_conversione) || d.destinazione) : x;
 };
+// password di eliminazione (parametro password_eliminazione, anche sha256:…) in un popup → Promise true/false
+// leggi (facoltativo): letta la password giusta, raccoglie gli altri campi del popup; null = resta aperto (errore già mostrato)
+App.chiediPwd = function (titolo, html, leggi) {
+  return new Promise(function (res) {
+    Modal.html(titolo, '<div style="font-size:13px;line-height:1.6;margin-bottom:8px">' + html + '</div><div class="fg"><span class="fl">Password *</span><input class="fc" type="password" id="cpPwd" autocomplete="new-password"></div><div class="hint" id="cpErr" style="margin-top:6px"></div>',
+      [{ label: 'Annulla', cls: 'ghost', fn: function () { res(false); } }, { label: 'Conferma', cls: 'green', keep: true, fn: async function () {
+        var pw = $('cpPwd').value, par = L.s(DB.param('password_eliminazione', ''));
+        var ok = par ? (/^sha256:/i.test(par) ? (await Nr.sha(pw)) === par.slice(7).toLowerCase() : pw === par) : (await Nr.sha(pw)) === Nr.PWD;
+        if (!ok) { $('cpErr').textContent = 'Password errata'; $('cpErr').className = 'hint err'; return; }
+        var v = true; if (leggi) { v = await leggi(function (t) { $('cpErr').textContent = t; $('cpErr').className = 'hint err'; }); if (!v) return; }
+        Modal.close(); res(v);
+      } }]);
+    setTimeout(function () { var e = $('cpPwd'); if (e) { e.focus(); e.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') document.querySelector('#mBtns .btn.green').click(); }); } }, 50);
+  });
+};
 // ── stesso seriale con P/N diverso = pezzi distinti ──
 // P/N uguali: stessa scritta (senza spazi, maiuscole) o uno variante dell'altro (82.86F-8660 / 82.86F-8660-R6); P/N vuoto = non si sa → uguale (prudenza)
 App.pnK = function (p) { return L.up(p).replace(/\s+/g, ''); };
@@ -2917,6 +2937,7 @@ var Giacenze = {
   carica: async function () {
     if (Sto.dati.cur) return;
     try { Sto.dati.cur = await Sto.colsSafe(DB.id, 'MOVIMENTI'); Giacenze.render(); } catch (e) { toast('Movimenti non caricati: ' + e.message, 'ko'); }
+    if (!Tab.map) Tab.load().then(function (m) { if (m && App.tab === 'giacenze') Giacenze.render(); });   // colonna VLT Open
     // archivio dell'anno prima (in cache): serve per i pezzi entrati l'anno scorso e ancora in giacenza
     try { var y = String(new Date().getFullYear() - 1), c = await DB.cacheGet('arch_' + y); if (!c) { var f = await API.findInFolder(CFG.FOLDER_ID, 'DB_ARCHIVIO_' + y); if (f) { c = { ts: Date.now(), rows: await Sto.colsSafe(f.id, 'MOVIMENTI') }; await DB.cacheSet('arch_' + y, c); } } if (c) { Sto.dati[y] = c.rows; Giacenze.render(); } } catch (e) { }
   },
@@ -2947,6 +2968,9 @@ var Giacenze = {
         { k: 'magazzino', label: 'Mag.', filter: 'select' },
         { k: 'fr', label: 'FR', filter: 'text', cls: 'mono' },
         { k: 'stato_vlt', label: 'Stato VLT', filter: 'select', cls: 'nw', get: function (u) { var v = u.fr && DB.vltMap[u.fr]; return v ? L.s(v.stato) : (u.fr ? '— non in VLT' : ''); } },
+        { k: 'fr_prec', label: 'FR precedente', filter: 'text', cls: 'mono', get: function (u) { return App.frPrec(u); } },
+        { k: 'vlt_open', label: 'VLT Open', cls: 'mono nw', filter: 'date', get: function (u) { return u.fr ? Tab.data(u.fr, 'open') : ''; } },
+        { k: 'sblocco_sd', label: 'Sblocco Pending SD', cls: 'mono nw', filter: 'date', get: function (u) { return SdV.data(u.fr); } },
         { k: 'rma', label: 'RMA', filter: 'text', cls: 'mono' },
         { k: 'data_in', label: 'Data in hub', cls: 'mono nw', filter: 'date', get: function (u) { return L.s(mi(u).data_ora) || L.s(u.data_in); }, html: function (u) { return esc(Sto.dataOra(mi(u).data_ora || u.data_in)); } },
         { k: 'data_vlt', label: 'Data reg. VLT', cls: 'mono', filter: 'date', get: function (u) { return L.normDate(mi(u).data_registrazione_vlt); } },
@@ -6320,7 +6344,7 @@ var Ack = {
     if (chc) { Modal.open('ACK ' + cod, '⛔ ' + Chi.testo(chc) + '.\nL\'ACK non si avvia: le schede restano in hub fino alla riapertura.'); return; }
     Modal.open('ACK ' + cod, 'Rileggo VLT e preparo la lista del giorno…', []);
     try {
-      await Ack.flush(); await DB.loadVlt(true); App.syncInfo(); AckV.sync().catch(function () { });
+      await Ack.flush(); await DB.loadVlt(true); App.syncInfo(); AckV.sync().catch(function () { }); SdV.sync().catch(function () { });
       await DB.loadTables(['SPEDIZIONI', 'SPEDIZIONI_RIGHE']);
       var s = Ack.sped(d, cod) || await Ack.creaSped(d, cod);
       if (s.stato === 'BOZZA' || s.stato === 'IN_SPUNTA') {
@@ -9769,8 +9793,18 @@ var Scr = {
     var ins = M.filter(function (m) { return m.direzione === 'IN'; }), mi = ins[ins.length - 1] || null, outDopo = mi && M.some(function (m) { return m.direzione === 'OUT' && L.s(m.data_ora) > L.s(mi.data_ora); });
     if (!v2 && !mi) { Scr.fb('⛔ ' + raw + ': nessuna scheda in giacenza, nessun FR su VLT e nessun ingresso. Etichetta giusta?', 'err'); return; }
     Snd.warn();
+    // pezzo NON tracciato nei movimenti (nessun ingresso, o ingresso già uscito): la scheda nasce con rettifica → solo admin, con la password
+    if (!(mi && !outDopo)) {
+      if (!App.isAdmin) { Scr.fb('⛔ ' + raw + (fr ? ' · FR ' + fr : '') + ': non è in giacenza e non è tracciato nei movimenti (' + (outDopo ? 'l\'ultimo ingresso è già uscito' : 'nessun ingresso') + '). Può aggiungerlo solo un admin, con la password', 'err'); return; }
+      var risP = await App.chiediPwd('⚠ Pezzo non tracciato nei movimenti', esc(raw) + (fr ? ' · FR ' + esc(fr) : '') + (v2 ? ' · VLT "' + esc(v2.stato) + '"' : '') + '<br>Non è in giacenza e ' + (outDopo ? 'l\'ultimo ingresso risulta già uscito' : 'non ha nessun ingresso nei movimenti') + ': la scheda viene <b>aggiunta con rettifica</b> (dati VLT) come SCRAP su <b>' + esc(b.codice) + '</b>.' + (v2 && L.up(v2.stato) !== Scr.ST_OK ? '<br>Stato VLT diverso da Close for Scrap: andrà nelle Chiusure VLT.' : '') +
+        '<label class="hint" style="display:flex;gap:6px;align-items:center;margin-top:10px"><input type="checkbox" id="scConIn" onchange="$(\'scBox\').style.display=this.checked?\'\':\'none\'"> <b>Registra anche l\'ingresso</b>: se il pezzo è entrato davvero, movimento IN con la data reale (data in hub = data reg. VLT), va nell\'Easyloader INBOUND</label>' +
+        Rett.campiIn('sc').replace('class="g-var"', 'class="g-var" style="display:none;margin-top:6px"'),
+        async function (errFn) { if (!$('scConIn').checked) return { ext: null }; var e = await Rett.leggiIn('sc', errFn); return e ? { ext: e } : null; });
+      if (!risP) { Scr.fb('Annullato: ' + raw, 'warn'); return; }
+      var extS = risP.ext;
+    }
     var come = mi && !outDopo ? 'creo la scheda dal movimento di ingresso ' + mi.id_mov + ' del ' + L.itDate(L.s(mi.data_ora).slice(0, 10)) : 'aggiungo la scheda con rettifica (dati VLT' + (outDopo ? ': l\'ultimo ingresso è già uscito' : ', nessun ingresso') + ')';
-    var ok2 = await Modal.confirm('⚠ Senza scheda in giacenza', raw + (fr ? ' · FR ' + fr : '') + (v2 ? ' · VLT "' + v2.stato + '"' : '') + '\nNon è in giacenza: ' + come + ', come SCRAP su ' + b.codice + '.' + (v2 && L.up(v2.stato) !== Scr.ST_OK ? '\nStato VLT diverso da Close for Scrap: andrà nelle Chiusure VLT.' : '') + '\n\nConfermi?');
+    var ok2 = !(mi && !outDopo) || await Modal.confirm('⚠ Senza scheda in giacenza', raw + (fr ? ' · FR ' + fr : '') + (v2 ? ' · VLT "' + v2.stato + '"' : '') + '\nNon è in giacenza: ' + come + ', come SCRAP su ' + b.codice + '.' + (v2 && L.up(v2.stato) !== Scr.ST_OK ? '\nStato VLT diverso da Close for Scrap: andrà nelle Chiusure VLT.' : '') + '\n\nConfermi?');
     if (!ok2) { Scr.fb('Annullato: ' + raw, 'warn'); return; }
     try {
       var nu = null;
@@ -9785,11 +9819,12 @@ var Scr = {
         ob.id_unita = 'U' + L.pad(uBase + rU - 1, 7);
         await API.batchUpdate(DB.id, [{ range: tU.cell('id_unita', rU), values: [[ob.id_unita]] }]);
         nu = {}; tU.header.forEach(function (h) { nu[h] = ob[h] === undefined ? '' : String(ob[h]); }); nu._r = rU; tU.rows.push(nu);
-        await Spec.traccia(H, nu, 'RETTIFICA INVENTARIO · aggiunto in giacenza: bancale scrap ' + b.codice, { seriale: ob.seriale, fr: fr, tipo: 'SCRAP', pn: pn, bancale: b.codice }, 'RETTIFICA_AGGIUNTO', 'UNITA', ob.id_unita, 'RETTIFICA_IN');
+        await Spec.traccia(H, nu, 'RETTIFICA INVENTARIO · aggiunto in giacenza: bancale scrap ' + b.codice, { seriale: ob.seriale, fr: fr, tipo: 'SCRAP', pn: pn, bancale: b.codice, ingresso: extS ? extS.data : '' }, 'RETTIFICA_AGGIUNTO', 'UNITA', ob.id_unita, 'RETTIFICA_IN');
+        if (extS) await Rett.movIn([nu], extS, 'pezzo trovato nel bancale scrap ' + b.codice);
       }
       if (!nu) throw new Error('scheda non creata');
       await Scr.applica([{ u: nu, ch: Scr.ch(nu, b, true) }], 'SCRAP_BANCALE');
-      Scr.fb('✓ ' + nu.seriale + ' (' + nu.id_unita + ', scheda creata) su ' + b.codice + (Scr.stOk(nu) ? '' : ' · ⚠ in coda alle Chiusure VLT'), 'warn'); Scr.render();
+      Scr.fb('✓ ' + nu.seriale + ' (' + nu.id_unita + ', scheda creata' + (extS ? ', ingresso ' + nu.id_mov_in + ' del ' + L.itDate(extS.data) : '') + ') su ' + b.codice + (Scr.stOk(nu) ? '' : ' · ⚠ in coda alle Chiusure VLT'), 'warn'); Scr.render();
     } catch (e) { Scr.fb('Errore: ' + e.message, 'err'); }
   },
   // ── stampe ──
@@ -10270,16 +10305,19 @@ var Sto = {
       ubda: { k: 'ubicazione_da', label: 'Ubicazione da', filter: 'text' },
       uba: { k: 'ubicazione_a', label: 'Ubicazione a', filter: 'text' },
       orig: { k: 'origine', label: 'Origine', filter: 'select' },
-      svlt: { k: 'stato_vlt', label: 'Stato VLT all\'ingresso', filter: 'select' }
+      svlt: { k: 'stato_vlt', label: 'Stato VLT all\'ingresso', filter: 'select' },
+      svltA: { k: 'stato_vlt_ora', label: 'Stato VLT attuale', filter: 'select', cls: 'nw', get: function (r) { var k = L.frKey(r.fr), v = k && (DB.vltMap[k] || DB.vltMap[r.fr]); return v ? L.s(v.stato) : (k ? '— non in VLT' : ''); } },
+      frp: { k: 'fr_prec', label: 'FR precedente', filter: 'text', cls: 'mono', get: function (r) { return App.frPrec(r); } },
+      sdS: { k: 'sblocco_sd', label: 'Sblocco Pending SD', cls: 'mono nw', filter: 'date', get: function (r) { return SdV.data(r.fr); } }
     };
     // date di cambio stato da VLT TABLEAU (abbinate per FR)
     Tab.COL.forEach(function (x) { C['t_' + x[0]] = { k: 't_' + x[0], label: x[2], cls: 'mono nw', filter: x[0] === 'k6' ? 'text' : 'date', get: function (r) { return Tab.data(r.fr, x[0]); } }; });
     var TB = Tab.COL.map(function (x) { return 't_' + x[0]; });
     var ord = {
-      IN: ['az', 'id', 'tipo', 'fr', 'rma', 'data', 'vlt', 'svlt', 'po', 'cp', 'awb', 'vet', 'ddt', 'op', 'mnft', 'ser', 'pn', 'rip', 'note', 'pos', 'merci', 'anom', 'caus', 'uid', 'ric', 'uba', 'orig'].concat(TB),
-      OUT: ['az', 'id', 'tipo', 'fr', 'po', 'rma', 'drma', 'cp', 'data', 'awb', 'vet', 'ddt', 'op', 'mnft', 'ser', 'pn', 'rip', 'note', 'caus', 'uid', 'sped', 'ubda', 'orig'].concat(TB),
+      IN: ['az', 'id', 'tipo', 'fr', 'frp', 'rma', 'data', 'vlt', 'svlt', 'svltA', 'sdS', 'po', 'cp', 'awb', 'vet', 'ddt', 'op', 'mnft', 'ser', 'pn', 'rip', 'note', 'pos', 'merci', 'anom', 'caus', 'uid', 'ric', 'uba', 'orig'].concat(TB),
+      OUT: ['az', 'id', 'tipo', 'fr', 'frp', 'svltA', 'sdS', 'po', 'rma', 'drma', 'cp', 'data', 'awb', 'vet', 'ddt', 'op', 'mnft', 'ser', 'pn', 'rip', 'note', 'caus', 'uid', 'sped', 'ubda', 'orig'].concat(TB),
       INT: ['id', 'data', 'caus', 'tipo', 'ser', 'fr', 'pn', 'rip', 'uid', 'note', 'op'],
-      ALL: ['az', 'id', 'data', 'dirz', 'caus', 'tipo', 'fr', 'rma', 'ser', 'pn', 'mnft', 'cp', 'awb', 'vet', 'ddt', 'po', 'rip', 'op', 'note', 'uid', 'orig']
+      ALL: ['az', 'id', 'data', 'dirz', 'caus', 'tipo', 'fr', 'frp', 'svltA', 'rma', 'ser', 'pn', 'mnft', 'cp', 'awb', 'vet', 'ddt', 'po', 'rip', 'op', 'note', 'uid', 'orig']
     }[sez];
     return ord.map(function (k) { return C[k]; });
   },
@@ -10405,7 +10443,9 @@ var Sto = {
   },
   excelEasyloader: async function () {
     try { await Promise.all([Tab.load(), RmaD.load()]); } catch (e) { }   // date VLT (TABLEAU) e data creazione RMA, in coda alle colonne Easyloader
-    var TBH = Tab.COL.map(function (x) { return x[2].toUpperCase(); }), tb = function (r) { return Tab.COL.map(function (x) { return L.vedi(Tab.data(r.fr, x[0])); }); };
+    // in coda (dopo le date TABLEAU): FR precedente, stato VLT attuale, sblocco Pending Service Desk
+    var stA = function (r) { var k = L.frKey(r.fr), v = k && (DB.vltMap[k] || DB.vltMap[r.fr]); return v ? L.s(v.stato) : (k ? '— non in VLT' : ''); };
+    var TBH = Tab.COL.map(function (x) { return x[2].toUpperCase(); }).concat(['FR PRECEDENTE', 'STATO VLT ATTUALE', 'SBLOCCO PENDING SD']), tb = function (r) { return Tab.COL.map(function (x) { return L.vedi(Tab.data(r.fr, x[0])); }).concat([App.frPrec(r), stA(r), L.vedi(SdV.data(r.fr))]); };
     var p = Sto.periodo(), q = L.up($('stoQ').value), R = (Sto.dati[Sto.fonte] || []).filter(function (r) { return Sto.nelPeriodo(r) && (!q || Sto.cerca_(r, q)); });
     var ord = function (a, b) { return L.s(a.data_ora).localeCompare(L.s(b.data_ora)) || L.s(a.id_mov).localeCompare(L.s(b.id_mov)); };
     var IN = R.filter(function (r) { return r.direzione === 'IN' && !Sto.annullato(r); }).sort(ord), OUT = R.filter(function (r) { return r.direzione === 'OUT' && !Sto.annullato(r); }).sort(ord);
@@ -11917,6 +11957,82 @@ var AckV = {
       return nuovi.length;
     } finally { AckV._run = false; }
   }
+};
+
+// ───────────────────────── SBLOCCO PENDING SERVICE DESK ─────────────────────────
+// VLT non dà la data di uscita da Pending Service Desk: a ogni lettura del file FR il tool registra quando un FR entra in
+// Pending Service Desk e quando ne esce. Data di sblocco = "data ultima modifica" di VLT se il pre_stato è ancora Pending
+// Service Desk (dato preciso), altrimenti il giorno in cui il tool vede il cambio. Vale da quando è attivo, non per il passato.
+var SdV = {
+  FOGLIO: 'SBLOCCO_PENDING_SD', ST: 'PENDING SERVICE DESK',
+  H: ['fr', 'in_pending_dal', 'sbloccato_il', 'stato_dopo', 'fonte', 'registrato_il', 'aggiornato_il'],
+  map: {},
+  load: async function () {
+    try { await DB.loadTables([SdV.FOGLIO]); if (!DB.t[SdV.FOGLIO].header.length) throw new Error('no sheet'); DB.t[SdV.FOGLIO]._ok = true; }
+    catch (e) { if (!/parse range|no sheet|unable to parse/i.test(e.message)) throw e; DB.t[SdV.FOGLIO] = new Table(SdV.FOGLIO, SdV.H, []); }
+    SdV.indice();
+  },
+  indice: function () { var m = {}; (DB.t[SdV.FOGLIO] ? DB.t[SdV.FOGLIO].rows : []).forEach(function (r) { var k = L.frKey(r.fr); if (!k || !L.s(r.sbloccato_il)) return; if (!m[k] || L.s(r.sbloccato_il) > L.s(m[k].sbloccato_il)) m[k] = r; }); SdV.map = m; },
+  // ultima data di sblocco del FR (yyyy-mm-dd hh:mm o yyyy-mm-dd)
+  data: function (fr) { var r = fr && SdV.map[L.frKey(fr)]; return r ? L.s(r.sbloccato_il) : ''; },
+  // "27/03/2024 17:03:58" o ISO → "2024-03-27 17:03"
+  dmu: function (x) {
+    x = L.s(x); var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:[ T](\d{1,2}):(\d{2}))?/.exec(x);
+    if (m) return m[3] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[1]).slice(-2) + (m[4] ? ' ' + ('0' + m[4]).slice(-2) + ':' + m[5] : '');
+    m = /^(\d{4}-\d{2}-\d{2})(?:[ T](\d{2}:\d{2}))?/.exec(x); return m ? m[1] + (m[2] ? ' ' + m[2] : '') : '';
+  },
+  sync: async function () {
+    if (!DB.vlt || SdV._run) return 0; SdV._run = true;
+    try {
+      if (!DB.t[SdV.FOGLIO]) await SdV.load();
+      if (!DB.vlt.rows.length || !('pre_stato' in DB.vlt.rows[0])) return 0;   // file FR senza pre_stato: niente da fare
+      var t = DB.t[SdV.FOGLIO], now = L.nowStamp(), oggi = L.isoToday(), aperti = {}, visti = {}, nuovi = [], upd = [];
+      t.rows.forEach(function (r) { var k = L.frKey(r.fr); if (!k) return; visti[k] = 1; if (!L.s(r.sbloccato_il)) aperti[k] = r; });
+      DB.vlt.rows.forEach(function (v) {
+        var k = L.frKey(v.fr_id); if (!k) return; var st = L.up(v.stato), pre = L.up(v.pre_stato), a = aperti[k];
+        if (st === SdV.ST) { if (!a) { nuovi.push({ fr: k, in_pending_dal: oggi, fonte: 'VLT', registrato_il: now }); aperti[k] = 1; } return; }
+        var q = pre === SdV.ST ? SdV.dmu(v.data_ultima_modifica) : '';
+        if (a && a._r) {
+          var ch = { sbloccato_il: q || oggi, stato_dopo: L.s(v.stato), fonte: q ? 'VLT (data ultima modifica)' : 'rilevato dal tool', aggiornato_il: now };
+          Object.keys(ch).forEach(function (h) { if (h in t.idx) { a[h] = ch[h]; upd.push({ range: t.cell(h, a._r), values: [[ch[h]]] }); } });
+        } else if (!a && !visti[k] && q) nuovi.push({ fr: k, in_pending_dal: '', sbloccato_il: q, stato_dopo: L.s(v.stato), fonte: 'VLT (data ultima modifica)', registrato_il: now });
+      });
+      if (!nuovi.length && !upd.length) return 0;
+      if (nuovi.length) {
+        if (!t._ok) { t = await DB.ensureSheet(SdV.FOGLIO, SdV.H); t._ok = true; DB.t[SdV.FOGLIO] = t; }
+        var r0 = await API.append(DB.id, SdV.FOGLIO, nuovi.map(function (o) { return t.toRow(o); }), true);
+        nuovi.forEach(function (o, i) { Ack.pushRow(t, o, r0 + i); });
+      }
+      for (var i = 0; i < upd.length; i += 400) await API.batchUpdate(DB.id, upd.slice(i, i + 400), true);
+      SdV.indice();
+      return nuovi.length + upd.length;
+    } finally { SdV._run = false; }
+  }
+};
+
+// FR precedenti di una scheda o di un movimento: dalle note (FR … ABORTED, sostituito da …) e dai movimenti interni
+// di variazione della stessa scheda ("fr: vecchio → nuovo"). Vale anche per i cambi passati.
+App.frPrec = function (o) {
+  if (!o) return '';
+  var R = Sto.dati.cur || [], idx = App._frpI;
+  if (!idx || App._frpR !== R || App._frpN !== R.length) {
+    idx = {};
+    R.forEach(function (m) {
+      if (!m.id_unita) return;
+      var re = m.direzione === 'INT' ? /\bfr: ([^\s→·|,;]+) → /gi : /\bFR (\S+) ABORTED/gi, x; while ((x = re.exec(L.s(m.note)))) { if (x[1] !== '—') (idx[m.id_unita] = idx[m.id_unita] || []).push(L.frKey(x[1])); }
+    });
+    App._frpI = idx; App._frpR = R; App._frpN = R.length;
+  }
+  var out = [], add = function (f) { f = L.frKey(f); if (f && f !== L.frKey(o.fr) && out.indexOf(f) < 0) out.push(f); };
+  var nota = function (n) { var re = /\bFR (\S+) ABORTED/gi, x; while ((x = re.exec(L.s(n)))) add(x[1]); };
+  nota(o.note);
+  if (o.id_unita) {
+    (idx[o.id_unita] || []).forEach(add);
+    var UR = DB.t.UNITA ? DB.t.UNITA.rows : [];
+    if (App._frpU !== UR || App._frpUN !== UR.length) { var um = {}; UR.forEach(function (x) { if (x.id_unita) um[x.id_unita] = x; }); App._frpUM = um; App._frpU = UR; App._frpUN = UR.length; }
+    var u = App._frpUM[o.id_unita]; if (u && u !== o) nota(u.note);
+  }
+  return out.join(' · ');
 };
 
 // ───────────────────────── KPI (performance FLM, base BPR mensile) ─────────────────────────
