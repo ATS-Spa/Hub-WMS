@@ -1,7 +1,8 @@
 <!DOCTYPE html>
-<html lang="it">
+<html lang="it" translate="no" class="notranslate">
 <head>
 <meta charset="UTF-8">
+<meta name="google" content="notranslate">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ATS - Fastweb FLM</title>
 <meta name="ats-vlt-bridge" content="1">
@@ -433,7 +434,7 @@ body.is-light #appShell{--viz-1:#2a78d6;--viz-track:rgba(100,116,139,.12);--s1:#
         <div class="hdr">
           <div class="fg"><span class="fl">Tipo *</span>
             <select class="fc" id="inTipo" onchange="Ingresso.onTestata()">
-              <option value="">— seleziona —</option><option>FAULTY</option><option>GOOD</option><option>REUSE</option><option>NEW</option><option>BALANCING</option><option>RESO</option><option>SCRAP</option>
+              <option value="">— seleziona —</option><option value="FAULTY">FAULTY</option><option value="GOOD">GOOD</option><option value="REUSE">REUSE</option><option value="NEW">NEW</option><option value="BALANCING">BALANCING</option><option value="RESO">RESO</option><option value="SCRAP">SCRAP</option>
             </select></div>
           <div class="fg"><span class="fl">Data ingresso merci *</span><input class="fc" type="date" id="inData" onchange="Ingresso.onTestata();Ingresso.ctrlData()"></div>
           <div class="fg mid"><span class="fl">Mittente *</span><input class="fc" id="inMittente" list="dlControparti" onchange="Ingresso.onTestata()" oninput="Ingresso.fitMitt()" placeholder="proposto dal 1° FR"></div>
@@ -1705,7 +1706,8 @@ var Ingresso = {
     Ingresso.lockScan(); Ingresso.ricalcola(); Ingresso.renderOggi();
   },
   T: function () {
-    return { tipo: $('inTipo').value, data: $('inData').value, mittente: L.s($('inMittente').value), awb: L.s($('inAwb').value), vettore: L.up($('inVettore').value),
+    var tp = L.up($('inTipo').value); if (tp && TIPI.indexOf(tp) < 0) tp = '';   // valore non valido (es. pagina tradotta dal browser): come non scelto
+    return { tipo: tp, data: $('inData').value, mittente: L.s($('inMittente').value), awb: L.s($('inAwb').value), vettore: L.up($('inVettore').value),
       ddt: L.s($('inDdt').value), po: L.s($('inPo').value), bal: $('inBal').checked };
   },
   setTestata: function (t) {
@@ -2924,7 +2926,7 @@ var Giacenze = {
   _qm: function (v) { if (Giacenze._qv !== v) { Giacenze._qv = v; Giacenze._qf = L.qm(v); } return Giacenze._qf; },
   bloccato: function (id) { var u = id && DB.t.UNITA.rows.find(function (x) { return x.id_unita === id; }); return u && (u.stato === 'BLOCCATO' || u.stato === 'IN_ATTESA') ? u : null; },
   init: function () {
-    $('gTipo').innerHTML = '<option value="">Tutti</option>' + TIPI.map(function (t) { return '<option>' + t + '</option>'; }).join('');
+    $('gTipo').innerHTML = '<option value="">Tutti</option>' + TIPI.map(function (t) { return '<option value="' + t + '">' + t + '</option>'; }).join('');
     $('gMag').innerHTML = '<option value="">Tutti</option>' + DB.t.MAGAZZINI.rows.map(function (m) { return '<option>' + esc(m.codice) + '</option>'; }).join('');
   },
   debounce: function () { clearTimeout(Giacenze._t); Giacenze._t = setTimeout(Giacenze.render, 200); },
@@ -3970,7 +3972,7 @@ var Rett = {
       '<div style="font-size:13px;margin-bottom:8px">Per un pezzo <b>presente a scaffale ma mancante a sistema</b>. Di base non è un ingresso: niente movimento IN, non va in fatturazione; resta tracciato con un movimento interno e nel Log. Se invece il pezzo è <b>entrato davvero</b> e non era mai stato registrato, spunta <b>Registra anche l\'ingresso</b> in fondo.</div>' +
       '<div class="g-var">' +
       f('Seriale *', 'rtSer', '<input class="fc mono" id="rtSer" autocomplete="off" onchange="Rett.proponi()" onkeydown="if(event.key===\'Enter\'){event.preventDefault();Rett.proponi()}">') +
-      f('Tipo *', 'rtTipo', '<select class="fc" id="rtTipo" onchange="Rett.mag()">' + TIPI.map(function (t) { return '<option>' + t + '</option>'; }).join('') + '</select>') +
+      f('Tipo *', 'rtTipo', '<select class="fc" id="rtTipo" onchange="Rett.mag()">' + TIPI.map(function (t) { return '<option value="' + t + '">' + t + '</option>'; }).join('') + '</select>') +
       f('FR', 'rtFr') + f('P/N *', 'rtPn') + f('MNFT', 'rtMnft') + f('Riparatore', 'rtRip') +
       f('Magazzino', 'rtMag', '<select class="fc" id="rtMag">' + mags.map(function (m) { return '<option>' + esc(m) + '</option>'; }).join('') + '</select>') +
       f('Ubicazione', 'rtUbi') + f('Destinazione (GOOD)', 'rtDest', '<input class="fc" id="rtDest" list="dlDestinazioni" data-solo="dest" autocomplete="off" placeholder="vuoto = dal deposito VLT">') +
