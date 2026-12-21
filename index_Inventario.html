@@ -513,6 +513,23 @@ body { margin: 0px; background: #f0f0f0; font-family: Arial, sans-serif; }
 }
 
 /* AGGIUNGERE AL CSS */
+.rg-panel{background:#ebeff4;color:#1b2433;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.45);padding:22px 26px 20px;width:100%;max-width:1100px;max-height:92vh;overflow-y:auto;font-family:var(--ff-sans,'IBM Plex Sans',sans-serif)}
+.rg-title{font-family:var(--ff-cond,'Barlow Condensed',sans-serif);font-weight:700;font-size:26px;line-height:1.1;color:#1b2433;margin:0 0 4px}
+.rg-sub{font-size:12.5px;color:#4a5568;margin-bottom:14px}
+.rg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px 12px}
+.rg-f{min-width:0}
+.rg-f.full{grid-column:1/-1}
+.rg-l{font-size:10.5px;font-weight:600;letter-spacing:.07em;text-transform:uppercase;color:#5b6677;margin-bottom:4px}
+.rg-v{background:#e2e8ef;border:1px solid #bfc9d5;border-radius:8px;padding:8px 11px;font-size:13.5px;min-height:38px;word-break:break-word;white-space:pre-wrap;color:#1b2433}
+.rg-v.mono{font-family:var(--ff-mono,'IBM Plex Mono',monospace);font-size:13px}
+.rg-v.vuoto{color:#8a94a4}
+.rg-hint{font-size:11.5px;color:#5b6677;margin-top:12px}
+.rg-btns{display:flex;gap:10px;margin-top:16px;justify-content:flex-end}
+.rg-btn{border-radius:8px;padding:9px 20px;font-size:13.5px;font-weight:600;cursor:pointer;border:1px solid #bfc9d5;background:#e2e8ef;color:#1b2433}
+.rg-btn:hover{background:#d6dee8}
+.rg-btn.pri{background:#2563eb;border-color:#2563eb;color:#fff}
+.rg-btn.pri:hover{background:#1d4fd0}
+@media (max-width:640px){.rg-panel{padding:16px 14px}.rg-grid{grid-template-columns:1fr 1fr}.rg-btns{flex-direction:column-reverse}}
 .modal-overlay {
   position: fixed;
   top: 0;
@@ -6644,7 +6661,7 @@ function ModeLista(_ref0) {
   }, "Note"))), /*#__PURE__*/React.createElement("tbody", null, displayedData.map((item, idx) => /*#__PURE__*/React.createElement("tr", {
     key: item.ID_Riga || idx,
     className: "border-t hover:bg-gray-50 cursor-pointer",
-    onClick: e => rigaClick(e, () => showRiga('Riga ' + item.ID_Riga + ' · ' + item.CodSap, campiGiacenza(item)))
+    onClick: e => rigaClick(e, () => showRiga('Dettaglio riga ' + item.ID_Riga, campiGiacenza(item), null, 'GIACENZA · ' + (item.inventariato ? 'inventariata' : 'da inventariare') + ' · cod. SAP ' + item.CodSap))
   }, /*#__PURE__*/React.createElement("td", {
     className: "px-3 py-2"
   }, /*#__PURE__*/React.createElement("input", {
@@ -7992,7 +8009,7 @@ function Storico(_ref1) {
   }, "Match"))), /*#__PURE__*/React.createElement("tbody", null, displayedData.map((item, idx) => /*#__PURE__*/React.createElement("tr", {
     key: idx,
     className: "border-t hover:bg-gray-50 cursor-pointer",
-    onClick: e => rigaClick(e, () => showRiga('Riscontro · ' + item.CodSap, campiStorico(item)))
+    onClick: e => rigaClick(e, () => showRiga('Dettaglio riscontro ' + (item.id || ''), campiStorico(item), null, 'INVENTARIO · ' + (item.Timestamp ? new Date(item.Timestamp).toLocaleString('it-IT') : '') + ' · ' + (item.Operatore || '') + ' · match ' + (item.Match || '')))
   }, /*#__PURE__*/React.createElement("td", {
     className: "px-3 py-2"
   }, /*#__PURE__*/React.createElement("input", {
@@ -8131,8 +8148,8 @@ function Storico(_ref1) {
 let _protectSetter = null;
 // ==== DETTAGLIO RIGA (popup al click su una riga)
 let _rigaSetter = null;
-function showRiga(titolo, campi, azione) {
-  if (_rigaSetter) _rigaSetter({ titolo, campi, azione });
+function showRiga(titolo, campi, azione, sub, hint) {
+  if (_rigaSetter) _rigaSetter({ titolo, campi, azione, sub, hint });
 }
 // click su una riga: ignora i controlli interattivi e la selezione di testo
 function rigaClick(e, apri) {
@@ -8150,22 +8167,22 @@ function RigaModal() {
   }, []);
   if (!req) return null;
   const h = React.createElement;
+  const mono = /id|cod|seriale|part|wms|ddt|po nr|data|chiave|email|ubicaz|qt/i;
   return h('div', { className: 'modal-overlay', style: { zIndex: 120 }, onClick: () => setReq(null) }, h('div', {
-    className: 'bg-white rounded-lg shadow-2xl p-5 max-w-3xl w-full',
-    style: { maxHeight: '88vh', overflowY: 'auto' },
+    className: 'rg-panel',
     onClick: e => e.stopPropagation()
-  }, h('h3', { className: 'text-lg font-bold mb-3' }, '🔍 ', req.titolo), h('div', {
-    className: 'grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2'
-  }, req.campi.map(function (c, i) {
-    const v = c[1] == null || c[1] === '' ? '—' : String(c[1]);
-    return h('div', { key: i, className: 'border-b pb-1' }, h('div', { className: 'text-xs font-semibold text-gray-500' }, c[0]), h('div', { className: 'text-sm break-words whitespace-pre-wrap' }, v));
-  })), h('div', { className: 'flex gap-2 mt-4' }, req.azione && h('button', {
-    onClick: () => { const f = req.azione.fn; setReq(null); f(); },
-    className: 'flex-1 bg-blue-600 text-white py-2 rounded hover:bg-blue-700'
-  }, req.azione.label), h('button', {
+  }, h('h3', { className: 'rg-title' }, req.titolo), req.sub && h('div', { className: 'rg-sub' }, req.sub), h('div', { className: 'rg-grid' }, req.campi.map(function (c, i) {
+    const raw = c[1] == null ? '' : String(c[1]);
+    const vuoto = raw === '';
+    const lungo = raw.length > 48 || raw.indexOf('\n') >= 0;
+    return h('div', { key: i, className: 'rg-f' + (lungo ? ' full' : '') }, h('div', { className: 'rg-l' }, c[0]), h('div', { className: 'rg-v' + (mono.test(c[0]) && !lungo ? ' mono' : '') + (vuoto ? ' vuoto' : '') }, vuoto ? '—' : raw));
+  })), req.hint && h('div', { className: 'rg-hint' }, req.hint), h('div', { className: 'rg-btns' }, h('button', {
     onClick: () => setReq(null),
-    className: 'flex-1 bg-gray-500 text-white py-2 rounded hover:bg-gray-600'
-  }, 'Chiudi'))));
+    className: 'rg-btn'
+  }, 'Chiudi'), req.azione && h('button', {
+    onClick: () => { const f = req.azione.fn; setReq(null); f(); },
+    className: 'rg-btn pri'
+  }, req.azione.label))));
 }
 function campiGiacenza(it) {
   const c = [['ID Riga', it.ID_Riga], ['Po Nr', it.PoNr], ['CDC', it.Cdc], ['Cod. SAP', it.CodSap], ['Descrizione', it.Descrizione], ['Serializzato', it['SerS/No']], ['Stato', it.Stato], ['Ubicazione', it.Ubicazioni], ['WMS Code', it.WMSCode], ['Seriale atteso', it.RISCONTROSERIALEF], ['Part Number', it.PartNumber], ['Qtà', it['Qtà']], ['Match', it.Match], ['Inventariato', it.inventariato ? 'Sì' : 'No'], ['Note', it.Note], ['NrDdtForn', it.NrDdtForn], ['Mittente', it.Mittente], ['DataCarico', it.DataCarico], ['DataRicezione', it.DataRicezione]];
@@ -9188,10 +9205,7 @@ function LogView(_ref11) {
     try {
       txt = JSON.stringify(JSON.parse(r.dettaglio), null, 2);
     } catch (e) {}
-    setDetail({
-      ...r,
-      txt
-    });
+    showRiga('Log · ' + r.azione, [['Data/Ora', r.timestamp ? new Date(r.timestamp).toLocaleString('it-IT') : ''], ['Utente', r.utente_nome], ['Email', r.utente_email], ['Azione', r.azione], ['Entità', r.entita], ['Chiave', r.chiave], ['Dettaglio', txt]], null, (r.entita || '') + ' ' + (r.chiave || ''));
   };
   if (loading) return /*#__PURE__*/React.createElement("div", {
     className: "text-center py-12"
@@ -9901,10 +9915,10 @@ function DatabaseView(_ref12) {
   }), []);
   const colsRef = useRef(cols);
   colsRef.current = cols;
-  const onOpenRow = React.useCallback(r => showRiga(sheet + ' · ' + r[DB_KEYS[sheet]], colsRef.current.map(c => [c, r[c]]), isAdmin ? {
+  const onOpenRow = React.useCallback(r => showRiga('Dettaglio ' + r[DB_KEYS[sheet]], colsRef.current.map(c => [c, r[c]]), isAdmin ? {
     label: '✎ Modifica',
     fn: () => onEditRow(r)
-  } : null), [sheet, isAdmin]);
+  } : null, sheet + ' · ' + DB_KEYS[sheet]), [sheet, isAdmin]);
   return /*#__PURE__*/React.createElement("div", {
     className: "space-y-4 fill-view"
   }, rip && /*#__PURE__*/React.createElement("div", {
