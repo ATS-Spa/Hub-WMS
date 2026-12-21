@@ -1231,6 +1231,43 @@ function makeStore(schema) {
         body: {}
       });
     },
+    // Aggiunge colonne extra in coda all'intestazione del foglio (se mancano). Ritorna i nomi davvero aggiunti.
+    async addColumns(sheet, names) {
+      const nuove = [];
+      (names || []).forEach(n => {
+        if (n && !S.cols[sheet].includes(n) && !nuove.includes(n)) nuove.push(n);
+      });
+      if (!nuove.length) return [];
+      const full = S.cols[sheet].concat(nuove);
+      const meta = await gcall(S.url('?fields=sheets.properties(title,sheetId,gridProperties)'));
+      const sp = (meta.sheets || []).find(x => x.properties.title === sheet);
+      const cc = sp && sp.properties.gridProperties ? sp.properties.gridProperties.columnCount : 0;
+      if (sp && cc && cc < full.length) await gcall(S.url(':batchUpdate'), {
+        method: 'POST',
+        body: {
+          requests: [{
+            appendDimension: {
+              sheetId: sp.properties.sheetId,
+              dimension: 'COLUMNS',
+              length: full.length - cc
+            }
+          }]
+        }
+      });
+      await gcall(S.url('/values:batchUpdate'), {
+        method: 'POST',
+        body: {
+          valueInputOption: 'RAW',
+          data: [{
+            range: "'" + sheet + "'!A1",
+            values: [full]
+          }]
+        }
+      });
+      S.cols[sheet] = full;
+      S.invalidate();
+      return nuove;
+    },
     // marca temporale per i nomi dei backup: aaaammgg_hhmmss
     stamp() {
       const d = new Date();
@@ -1824,9 +1861,18 @@ const Commesse = {
 // ============================================
 // NORMALIZZAZIONE DATI (DB -> APP)
 // ============================================
+// colonne extra di GIACENZA (presenti nel foglio ma non nello schema base)
+function extraColsG() {
+  return ((DB.cols && DB.cols.GIACENZA) || []).filter(c => !SCHEMA.GIACENZA.includes(c));
+}
 function normalizeGiacenza(data) {
   if (!data) return [];
+  const xc = extraColsG();
   return data.map(item => ({
+    _extra: xc.reduce((o, c) => {
+      o[c] = item[c] == null ? '' : item[c];
+      return o;
+    }, {}),
     ID_Riga: String(item.id_riga || ''),
     PoNr: item.po_nr || '',
     Cdc: item.cdc || '',
@@ -2265,6 +2311,7 @@ async function api(action) {
           const rows = payload.rows || [];
           let backup = null,
             rimosse = 0;
+          const extraNuove = await DB.addColumns('GIACENZA', payload.extraCols || []);
           if (payload.mode === 'sostituisci') {
             const raw = await DB.loadAll(true);
             rimosse = raw.giacenza.length;
@@ -2280,6 +2327,7 @@ async function api(action) {
               modo: payload.mode,
               righe_importate: rows.length,
               righe_sostituite: rimosse,
+              colonne_extra_aggiunte: extraNuove,
               backup,
               motivo: payload.motivo || ''
             }
@@ -3109,7 +3157,7 @@ function App() {
   if (!user) {
     return /*#__PURE__*/React.createElement(React.Fragment, null, /*#__PURE__*/React.createElement(AuthScreen, {
       auth: auth
-    }), /*#__PURE__*/React.createElement(ProtectModal, null), /*#__PURE__*/React.createElement(MappaModal, null));
+    }), /*#__PURE__*/React.createElement(ProtectModal, null), /*#__PURE__*/React.createElement(MappaModal, null), /*#__PURE__*/React.createElement(RigaModal, null));
   }
   const nav = (view, icon, label, reload) => /*#__PURE__*/React.createElement(NavButton, {
     icon: icon,
@@ -3199,7 +3247,7 @@ function App() {
     onImported: reloadData
   }), currentView === 'admin' && user.isAdmin && /*#__PURE__*/React.createElement(AdminView, {
     user: user
-  })), /*#__PURE__*/React.createElement(ProtectModal, null), /*#__PURE__*/React.createElement(MappaModal, null));
+  })), /*#__PURE__*/React.createElement(ProtectModal, null), /*#__PURE__*/React.createElement(MappaModal, null), /*#__PURE__*/React.createElement(RigaModal, null));
 }
 function NavButton(_ref4) {
   let icon = _ref4.icon,
@@ -3571,7 +3619,7 @@ function Dashboard(_ref6) {
       const gMapExp = new Map(giacExp.map(g => [String(g.ID_Riga), g]));
 
       // Prepara dati per Excel
-      const excelData = storico.map(item => ({
+      const excelData = storico.map(item => Object.assign({
         'ID Riga Giacenza': item.id_riga_giacenza || '',
         'Data/Ora': new Date(item.Timestamp).toLocaleString('it-IT'),
         'Operatore': item.Operatore || '',
@@ -3592,7 +3640,7 @@ function Dashboard(_ref6) {
         'Mittente': (gMapExp.get(String(item.id_riga_giacenza)) || {}).Mittente || '',
         'DataCarico': (gMapExp.get(String(item.id_riga_giacenza)) || {}).DataCarico || '',
         'DataRicezione': (gMapExp.get(String(item.id_riga_giacenza)) || {}).DataRicezione || ''
-      }));
+      }, (gMapExp.get(String(item.id_riga_giacenza)) || {})._extra || {}));
 
       // Crea foglio Excel
       const ws = XLSX.utils.json_to_sheet(excelData);
@@ -3702,7 +3750,7 @@ function Dashboard(_ref6) {
       }
 
       // Prepara dati per Excel
-      const excelData = daInventariare.map(item => ({
+      const excelData = daInventariare.map(item => Object.assign({
         'ID Riga': item.ID_Riga || '',
         'Po Nr': item.PoNr || '',
         'CDC': item.Cdc || '',
@@ -3720,7 +3768,7 @@ function Dashboard(_ref6) {
         'Mittente': item.Mittente || '',
         'DataCarico': item.DataCarico || '',
         'DataRicezione': item.DataRicezione || ''
-      }));
+      }, item._extra || {}));
 
       // Crea foglio Excel
       const ws = XLSX.utils.json_to_sheet(excelData);
@@ -6595,7 +6643,8 @@ function ModeLista(_ref0) {
     className: `px-3 py-2 text-left font-semibold ${!visibleColumns.note ? 'col-hidden' : ''}`
   }, "Note"))), /*#__PURE__*/React.createElement("tbody", null, displayedData.map((item, idx) => /*#__PURE__*/React.createElement("tr", {
     key: item.ID_Riga || idx,
-    className: "border-t hover:bg-gray-50"
+    className: "border-t hover:bg-gray-50 cursor-pointer",
+    onClick: e => rigaClick(e, () => showRiga('Riga ' + item.ID_Riga + ' · ' + item.CodSap, campiGiacenza(item)))
   }, /*#__PURE__*/React.createElement("td", {
     className: "px-3 py-2"
   }, /*#__PURE__*/React.createElement("input", {
@@ -7942,7 +7991,8 @@ function Storico(_ref1) {
     className: `px-3 py-2 text-left font-semibold ${!visibleColumns.match ? 'col-hidden' : ''}`
   }, "Match"))), /*#__PURE__*/React.createElement("tbody", null, displayedData.map((item, idx) => /*#__PURE__*/React.createElement("tr", {
     key: idx,
-    className: "border-t hover:bg-gray-50"
+    className: "border-t hover:bg-gray-50 cursor-pointer",
+    onClick: e => rigaClick(e, () => showRiga('Riscontro · ' + item.CodSap, campiStorico(item)))
   }, /*#__PURE__*/React.createElement("td", {
     className: "px-3 py-2"
   }, /*#__PURE__*/React.createElement("input", {
@@ -8079,6 +8129,55 @@ function Storico(_ref1) {
 // uso: const ok = await askProtect({ titolo, testo }); if (!ok) return; ... ok.motivo
 // ============================================
 let _protectSetter = null;
+// ==== DETTAGLIO RIGA (popup al click su una riga)
+let _rigaSetter = null;
+function showRiga(titolo, campi, azione) {
+  if (_rigaSetter) _rigaSetter({ titolo, campi, azione });
+}
+// click su una riga: ignora i controlli interattivi e la selezione di testo
+function rigaClick(e, apri) {
+  if (e.target && e.target.closest && e.target.closest('button,input,select,textarea,a,label')) return;
+  try { if (window.getSelection && String(window.getSelection()).length) return; } catch (x) {}
+  apri();
+}
+function RigaModal() {
+  const _r = useState(null), req = _r[0], setReq = _r[1];
+  useEffect(() => {
+    _rigaSetter = r => setReq(r);
+    const k = e => { if (e.key === 'Escape') setReq(null); };
+    window.addEventListener('keydown', k);
+    return () => { _rigaSetter = null; window.removeEventListener('keydown', k); };
+  }, []);
+  if (!req) return null;
+  const h = React.createElement;
+  return h('div', { className: 'modal-overlay', style: { zIndex: 120 }, onClick: () => setReq(null) }, h('div', {
+    className: 'bg-white rounded-lg shadow-2xl p-5 max-w-3xl w-full',
+    style: { maxHeight: '88vh', overflowY: 'auto' },
+    onClick: e => e.stopPropagation()
+  }, h('h3', { className: 'text-lg font-bold mb-3' }, '🔍 ', req.titolo), h('div', {
+    className: 'grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2'
+  }, req.campi.map(function (c, i) {
+    const v = c[1] == null || c[1] === '' ? '—' : String(c[1]);
+    return h('div', { key: i, className: 'border-b pb-1' }, h('div', { className: 'text-xs font-semibold text-gray-500' }, c[0]), h('div', { className: 'text-sm break-words whitespace-pre-wrap' }, v));
+  })), h('div', { className: 'flex gap-2 mt-4' }, req.azione && h('button', {
+    onClick: () => { const f = req.azione.fn; setReq(null); f(); },
+    className: 'flex-1 bg-blue-600 text-white py-2 rounded hover:bg-blue-700'
+  }, req.azione.label), h('button', {
+    onClick: () => setReq(null),
+    className: 'flex-1 bg-gray-500 text-white py-2 rounded hover:bg-gray-600'
+  }, 'Chiudi'))));
+}
+function campiGiacenza(it) {
+  const c = [['ID Riga', it.ID_Riga], ['Po Nr', it.PoNr], ['CDC', it.Cdc], ['Cod. SAP', it.CodSap], ['Descrizione', it.Descrizione], ['Serializzato', it['SerS/No']], ['Stato', it.Stato], ['Ubicazione', it.Ubicazioni], ['WMS Code', it.WMSCode], ['Seriale atteso', it.RISCONTROSERIALEF], ['Part Number', it.PartNumber], ['Qtà', it['Qtà']], ['Match', it.Match], ['Inventariato', it.inventariato ? 'Sì' : 'No'], ['Note', it.Note], ['NrDdtForn', it.NrDdtForn], ['Mittente', it.Mittente], ['DataCarico', it.DataCarico], ['DataRicezione', it.DataRicezione]];
+  Object.keys(it._extra || {}).forEach(k => c.push([k, it._extra[k]]));
+  return c;
+}
+function campiStorico(it) {
+  const g = ((appCache.giacenza || []).find(x => String(x.ID_Riga) === String(it.id_riga_giacenza))) || {};
+  const c = [['Data/Ora', it.Timestamp ? new Date(it.Timestamp).toLocaleString('it-IT') : ''], ['Operatore', it.Operatore], ['Email operatore', it.OperatoreEmail], ['ID Riga Giacenza', it.id_riga_giacenza], ['Po Nr', it.PoNr], ['CDC', it.Cdc], ['Cod. SAP', it.CodSap], ['Descrizione', it.Descrizione], ['Serializzato', it.SerSN], ['Stato', it.Stato], ['Ubicazione', it.Ubicazioni], ['Seriale atteso', it.RISCONTROSERIALEF], ['Seriale riscontrato', it.Seriale_Riscontrato], ['Part Number', it.PartNumber], ['WMS Code', it.WMSCode], ['Match', it.Match], ['Note', it.Note], ['NrDdtForn', g.NrDdtForn], ['Mittente', g.Mittente], ['DataCarico', g.DataCarico], ['DataRicezione', g.DataRicezione]];
+  Object.keys(g._extra || {}).forEach(k => c.push([k, g._extra[k]]));
+  return c;
+}
 function askProtect(opts) {
   return new Promise(res => {
     if (!_protectSetter) {
@@ -8424,10 +8523,10 @@ async function risolviMappatura(o) {
     return null;
   });
   const usati = {};
-  map.forEach(t => { if (t) usati[t] = (usati[t] || 0) + 1; });
+  map.forEach(t => { if (t && t !== '__EXTRA__') usati[t] = (usati[t] || 0) + 1; });
   const serve = unres.some(Boolean) || Object.keys(usati).some(t => usati[t] > 1) || (o.required || []).some(t => !usati[t]);
   if (!serve) return map;
-  const r = await askMappatura({ titolo: o.titolo, intro: o.intro, headers: o.headers, samples: o.samples, targets: o.targets, required: o.required || [], map, unres });
+  const r = await askMappatura({ extra: o.extra, titolo: o.titolo, intro: o.intro, headers: o.headers, samples: o.samples, targets: o.targets, required: o.required || [], map, unres });
   if (!r) return null;
   if (r.ricorda) {
     const m2 = Object.assign({}, mem);
@@ -8445,13 +8544,13 @@ function MappaModal() {
   const _m = useState([]), map = _m[0], setMap = _m[1];
   const _k = useState(true), ricorda = _k[0], setRicorda = _k[1];
   useEffect(() => {
-    _mapSetter = r => { setReq(r); setMap(r.map.slice()); setRicorda(true); };
+    _mapSetter = r => { setReq(r); setMap(r.map.map((v, i) => !v && r.extra && r.unres[i] ? '__EXTRA__' : v)); setRicorda(true); };
     return () => { _mapSetter = null; };
   }, []);
   if (!req) return null;
   const h = React.createElement;
   const usati = {};
-  map.forEach(t => { if (t) usati[t] = (usati[t] || 0) + 1; });
+  map.forEach(t => { if (t && t !== '__EXTRA__') usati[t] = (usati[t] || 0) + 1; });
   const dupl = Object.keys(usati).filter(t => usati[t] > 1);
   const mancanti = (req.required || []).filter(t => !usati[t]);
   const ok = !dupl.length && !mancanti.length;
@@ -8464,7 +8563,7 @@ function MappaModal() {
       value: map[i] || '',
       onChange: e => { const v = e.target.value; setMap(prev => prev.map((x, j) => j === i ? v : x)); },
       className: 'px-2 py-1 border rounded w-full'
-    }, h('option', { value: '' }, '— Ignora —'), req.targets.map(t => h('option', { key: t.v, value: t.v }, t.label + ((req.required || []).includes(t.v) ? ' (obbligatorio)' : '') + (usati[t.v] && map[i] !== t.v ? ' · già assegnato' : ''))))));
+    }, h('option', { value: '' }, '— Ignora —'), req.extra && h('option', { value: '__EXTRA__' }, '➕ Importa come colonna extra'), req.targets.map(t => h('option', { key: t.v, value: t.v }, t.label + ((req.required || []).includes(t.v) ? ' (obbligatorio)' : '') + (usati[t.v] && map[i] !== t.v ? ' · già assegnato' : ''))))));
   })))), h('label', { className: 'flex items-center gap-2 text-sm mt-3 cursor-pointer' }, h('input', { type: 'checkbox', checked: ricorda, onChange: e => setRicorda(e.target.checked) }), 'Ricorda questa scelta per i prossimi file (su questo browser)'), h('div', { className: 'flex gap-2 mt-4' }, h('button', {
     disabled: !ok,
     onClick: () => chiudi({ map, ricorda }),
@@ -8516,7 +8615,7 @@ function parseDataImport(raw) {
 }
 const normSap = v => String(v == null ? '' : v).trim().toUpperCase().replace(/^0+/, '');
 const listaId = ids => ids.slice(0, 6).join(', ') + (ids.length > 6 ? ' … (+' + (ids.length - 6) + ')' : '');
-const SEZIONI_ORDINE = ['scartate', 'err_excel', 'ser_sn_ko', 'ser_senza_seriale', 'ser_dup_stesso_sap', 'ser_misto', 'stato_ko', 'qta_ko', 'date_ko', 'date_inverse', 'date_future', 'ser_dup_sap_diversi', 'ser_lotti', 'vuoti', 'placeholder', 'codici_num', 'colonne_ignorate'];
+const SEZIONI_ORDINE = ['scartate', 'err_excel', 'ser_sn_ko', 'ser_senza_seriale', 'ser_dup_stesso_sap', 'ser_misto', 'stato_ko', 'qta_ko', 'date_ko', 'date_inverse', 'date_future', 'ser_dup_sap_diversi', 'ser_lotti', 'vuoti', 'placeholder', 'codici_num', 'colonne_extra', 'colonne_ignorate'];
 const SEZIONI_DEF = {
   scartate: ['Righe scartate (NON verranno importate)', 'blocco', 'cod_sap mancante, id_riga duplicato nel file o già presente in giacenza.'],
   err_excel: ['Celle con errore Excel (#N/A, #REF!…)', 'attenzione', 'La cella viene importata VUOTA. Controlla il file di origine (formule rotte).'],
@@ -8534,11 +8633,25 @@ const SEZIONI_DEF = {
   vuoti: ['Campi vuoti per colonna', 'info', 'Numero di righe valide con la colonna vuota.'],
   placeholder: ['Segnaposto "-" in NrDdtForn / Mittente', 'info', 'Importati così come sono.'],
   codici_num: ['Codici salvati come numeri nel file', 'info', 'Se un codice iniziava con 0, Excel può averlo perso. Formatta la colonna come TESTO.'],
+  colonne_extra: ['Colonne extra importate', 'info', 'Non fanno parte dello schema base: vengono aggiunte come nuove colonne di GIACENZA e riportate in Database ed export.'],
   colonne_ignorate: ['Colonne ignorate / riga di esempio', 'info', 'Intestazioni non riconosciute e righe di esempio scartate.']
 };
 function analizzaGiacenzaFile(aoa, aoaRaw, existingRows, mode, sh, mapOverride) {
   const hdr = aoa[0];
-  const map = mapOverride || hdr.map(mapImportHeader);
+  const map0 = mapOverride || hdr.map(mapImportHeader);
+  // colonne scelte come "extra": diventano nuove colonne di GIACENZA con il nome dell'intestazione
+  const riservati = new Set([].concat(SCHEMA.GIACENZA, SCHEMA.INVENTARIO, SCHEMA.LOG).map(x => x.toLowerCase()));
+  const extraCols = [];
+  const map = map0.map((c, i) => {
+    if (c !== '__EXTRA__') return c;
+    let nome = String(hdr[i]).replace(/\s+/g, ' ').trim();
+    if (!nome) return null;
+    if (riservati.has(nome.toLowerCase())) nome += '_extra';
+    let n2 = nome, k = 2;
+    while (extraCols.includes(n2)) n2 = nome + '_' + k++;
+    extraCols.push(n2);
+    return n2;
+  });
   const unknownCols = hdr.filter((h, i) => String(h).trim() && !map[i]);
   if (!map.includes('cod_sap')) throw new Error('Colonna cod_sap non trovata. Usa il template.');
   const colIdx = {};
@@ -8673,10 +8786,11 @@ function analizzaGiacenzaFile(aoa, aoaRaw, existingRows, mode, sh, mapOverride) 
   });
   Object.keys(placeholder).forEach(c => { if (placeholder[c]) add('placeholder', { riga: null, id_riga: '', cod_sap: '', seriale: '', dettaglio: c + ': ' + placeholder[c] + ' righe con "-"' }); });
   Object.keys(numCnt).forEach(c => add('codici_num', { riga: null, id_riga: '', cod_sap: '', seriale: '', dettaglio: c + ': ' + numCnt[c] + ' celle numeriche (prima: riga ' + numEx[c] + ')' }));
+  extraCols.forEach(c => add('colonne_extra', { riga: null, id_riga: '', cod_sap: '', seriale: '', dettaglio: 'Colonna extra: ' + c + ((DB.cols && DB.cols.GIACENZA || []).includes(c) ? ' (già presente nel foglio)' : ' (verrà aggiunta al foglio GIACENZA)') }));
   unknownCols.forEach(c => add('colonne_ignorate', { riga: null, id_riga: '', cod_sap: '', seriale: '', dettaglio: 'Colonna ignorata: ' + c }));
   if (skippedExample) add('colonne_ignorate', { riga: null, id_riga: '', cod_sap: '', seriale: '', dettaglio: 'Riga di esempio ignorata (' + skippedExample + ')' });
   const sezioni = SEZIONI_ORDINE.filter(k => S[k] && S[k].items.length).map(k => S[k]);
-  return { rows, errors, sezioni, unknownCols, skippedExample };
+  return { rows, errors, sezioni, unknownCols, skippedExample, extraCols };
 }
 function scaricaReportAnomalie(sezioni) {
   const wb = XLSX.utils.book_new();
@@ -8811,6 +8925,7 @@ function ImportGiacenza(_ref10) {
         samples: campioniColonne(aoa, hdrImp.length),
         targets: IMPORT_COLS.map(c => ({ v: c, label: c })),
         autoFn: mapImportHeader,
+        extra: true,
         required: ['cod_sap']
       });
       if (!mapImp) {
@@ -8856,6 +8971,7 @@ function ImportGiacenza(_ref10) {
     try {
       const r = await api('importGiacenza', {
         rows: parsed.rows,
+        extraCols: parsed.extraCols || [],
         mode,
         filename: fileName,
         motivo: prot.motivo
@@ -9082,34 +9198,7 @@ function LogView(_ref11) {
   }, "Caricamento log...");
   return /*#__PURE__*/React.createElement("div", {
     className: "space-y-4 fill-view"
-  }, rip && /*#__PURE__*/React.createElement("div", {
-    className: "modal-overlay",
-    style: { zIndex: 150 },
-    onClick: () => !resBusy && setRip(null)
   }, /*#__PURE__*/React.createElement("div", {
-    className: "bg-white rounded-lg shadow-2xl p-5 max-w-lg w-full space-y-3",
-    style: { maxHeight: '85vh', overflowY: 'auto' },
-    onClick: e => e.stopPropagation()
-  }, /*#__PURE__*/React.createElement("h3", { className: "text-lg font-bold" }, "\u267B\uFE0F Ripristina da backup"), /*#__PURE__*/React.createElement("p", { className: "text-xs text-gray-600" }, "Spunta il backup da riportare in vita (uno per foglio). Lo stato attuale viene prima salvato come ", /*#__PURE__*/React.createElement("code", null, "BK_\u2026_PRE"), "."), rip.loading && /*#__PURE__*/React.createElement("div", { className: "text-sm" }, "\u23F3 Cerco i backup\u2026"), !rip.loading && !rip.list.length && /*#__PURE__*/React.createElement("div", { className: "text-sm text-gray-600" }, "Nessun backup presente nel file."), rip.list.map(b => /*#__PURE__*/React.createElement("label", {
-    key: b.title,
-    className: "flex items-center gap-2 text-sm border rounded px-2 py-1 cursor-pointer"
-  }, /*#__PURE__*/React.createElement("input", {
-    type: "checkbox",
-    checked: rip.sel.has(b.title),
-    onChange: e => {
-      const n = new Set(rip.sel);
-      e.target.checked ? n.add(b.title) : n.delete(b.title);
-      setRip({ ...rip, sel: n });
-    }
-  }), /*#__PURE__*/React.createElement("span", { className: "font-mono text-xs" }, b.title), b.pre && /*#__PURE__*/React.createElement("span", { className: "text-xs text-gray-500" }, "(stato prima di un ripristino)"))), /*#__PURE__*/React.createElement("div", { className: "flex gap-2" }, /*#__PURE__*/React.createElement("button", {
-    disabled: resBusy || !rip.sel.size,
-    onClick: ripristina,
-    className: "flex-1 bg-gray-700 text-white py-2 rounded disabled:opacity-50"
-  }, resBusy ? '\u23F3' : 'Ripristina (' + rip.sel.size + ')'), /*#__PURE__*/React.createElement("button", {
-    disabled: resBusy,
-    onClick: () => setRip(null),
-    className: "flex-1 bg-gray-200 py-2 rounded"
-  }, "Annulla")))), /*#__PURE__*/React.createElement("div", {
     className: "flex justify-between items-center flex-wrap gap-2"
   }, /*#__PURE__*/React.createElement("h2", {
     className: "text-2xl font-bold text-gray-800"
@@ -9246,7 +9335,8 @@ const DbRow = React.memo(function DbRow(p) {
   const r = p.r, k = p.k;
   const ann = String(r.annullato || '').toUpperCase() === 'SI';
   return h('tr', {
-    className: 'border-t hover:bg-gray-50' + (ann ? ' opacity-50' : '')
+    className: 'border-t hover:bg-gray-50 cursor-pointer' + (ann ? ' opacity-50' : ''),
+    onClick: e => rigaClick(e, () => p.onOpen(r))
   }, p.isAdmin && h('td', { className: 'px-2 py-1' }, h('input', {
     type: 'checkbox',
     checked: p.sel,
@@ -9809,9 +9899,42 @@ function DatabaseView(_ref12) {
       ...r
     }
   }), []);
+  const colsRef = useRef(cols);
+  colsRef.current = cols;
+  const onOpenRow = React.useCallback(r => showRiga(sheet + ' · ' + r[DB_KEYS[sheet]], colsRef.current.map(c => [c, r[c]]), isAdmin ? {
+    label: '✎ Modifica',
+    fn: () => onEditRow(r)
+  } : null), [sheet, isAdmin]);
   return /*#__PURE__*/React.createElement("div", {
     className: "space-y-4 fill-view"
+  }, rip && /*#__PURE__*/React.createElement("div", {
+    className: "modal-overlay",
+    style: { zIndex: 150 },
+    onClick: () => !resBusy && setRip(null)
   }, /*#__PURE__*/React.createElement("div", {
+    className: "bg-white rounded-lg shadow-2xl p-5 max-w-lg w-full space-y-3",
+    style: { maxHeight: '85vh', overflowY: 'auto' },
+    onClick: e => e.stopPropagation()
+  }, /*#__PURE__*/React.createElement("h3", { className: "text-lg font-bold" }, "\u267B\uFE0F Ripristina da backup"), /*#__PURE__*/React.createElement("p", { className: "text-xs text-gray-600" }, "Spunta il backup da riportare in vita (uno per foglio). Lo stato attuale viene prima salvato come ", /*#__PURE__*/React.createElement("code", null, "BK_\u2026_PRE"), "."), rip.loading && /*#__PURE__*/React.createElement("div", { className: "text-sm" }, "\u23F3 Cerco i backup\u2026"), !rip.loading && !rip.list.length && /*#__PURE__*/React.createElement("div", { className: "text-sm text-gray-600" }, "Nessun backup presente nel file."), rip.list.map(b => /*#__PURE__*/React.createElement("label", {
+    key: b.title,
+    className: "flex items-center gap-2 text-sm border rounded px-2 py-1 cursor-pointer"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
+    checked: rip.sel.has(b.title),
+    onChange: e => {
+      const n = new Set(rip.sel);
+      e.target.checked ? n.add(b.title) : n.delete(b.title);
+      setRip({ ...rip, sel: n });
+    }
+  }), /*#__PURE__*/React.createElement("span", { className: "font-mono text-xs" }, b.title), b.pre && /*#__PURE__*/React.createElement("span", { className: "text-xs text-gray-500" }, "(stato prima di un ripristino)"))), /*#__PURE__*/React.createElement("div", { className: "flex gap-2" }, /*#__PURE__*/React.createElement("button", {
+    disabled: resBusy || !rip.sel.size,
+    onClick: ripristina,
+    className: "flex-1 bg-gray-700 text-white py-2 rounded disabled:opacity-50"
+  }, resBusy ? '\u23F3' : 'Ripristina (' + rip.sel.size + ')'), /*#__PURE__*/React.createElement("button", {
+    disabled: resBusy,
+    onClick: () => setRip(null),
+    className: "flex-1 bg-gray-200 py-2 rounded"
+  }, "Annulla")))), /*#__PURE__*/React.createElement("div", {
     className: "flex justify-between items-center flex-wrap gap-2"
   }, /*#__PURE__*/React.createElement("h2", {
     className: "text-2xl font-bold text-gray-800"
@@ -10034,7 +10157,8 @@ function DatabaseView(_ref12) {
       inv: invSet.has(k),
       invReady: invReady,
       onToggle: onToggleRow,
-      onEdit: onEditRow
+      onEdit: onEditRow,
+      onOpen: onOpenRow
     });
   })))), filtered.length > limit && !loading && /*#__PURE__*/React.createElement(ScrollSentinel, {
     onMore: () => setLimit(l => l + 150),
