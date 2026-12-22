@@ -2002,6 +2002,7 @@ function normalizeStorico(data) {
     Stato: item.stato || '',
     Note: item.note || '',
     SerSN: item.ser_sn || 'No',
+    Qta: item.qta == null ? '' : item.qta,
     id_riga_giacenza: String(item.id_riga_giacenza || '')
   }));
 }
@@ -5761,6 +5762,7 @@ function ModeLista(_ref0) {
       stato: true,
       ubicazione: true,
       partNumber: true,
+      qta: true,
       seriale: true,
       note: true
     }),
@@ -6558,6 +6560,15 @@ function ModeLista(_ref0) {
     className: "column-option"
   }, /*#__PURE__*/React.createElement("input", {
     type: "checkbox",
+    id: "col-qta",
+    checked: visibleColumns.qta,
+    onChange: () => toggleColumn('qta')
+  }), /*#__PURE__*/React.createElement("label", {
+    htmlFor: "col-qta"
+  }, "Qtà")), /*#__PURE__*/React.createElement("div", {
+    className: "column-option"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
     id: "col-note",
     checked: visibleColumns.note,
     onChange: () => toggleColumn('note')
@@ -6751,6 +6762,8 @@ function ModeLista(_ref0) {
   }, "Ubicazione"), /*#__PURE__*/React.createElement("th", {
     className: `px-3 py-2 text-left font-semibold ${!visibleColumns.partNumber ? 'col-hidden' : ''}`
   }, "Part Number"), /*#__PURE__*/React.createElement("th", {
+    className: `px-3 py-2 text-left font-semibold ${!visibleColumns.qta ? 'col-hidden' : ''}`
+  }, "Qtà"), /*#__PURE__*/React.createElement("th", {
     className: `px-3 py-2 text-left font-semibold ${!visibleColumns.seriale ? 'col-hidden' : ''}`
   }, "Seriale"), /*#__PURE__*/React.createElement("th", {
     className: `px-3 py-2 text-left font-semibold ${!visibleColumns.note ? 'col-hidden' : ''}`
@@ -6846,6 +6859,8 @@ function ModeLista(_ref0) {
     })),
     className: "text-blue-500 hover:text-blue-700"
   }, /*#__PURE__*/React.createElement(Icons.Edit, null)))), /*#__PURE__*/React.createElement("td", {
+    className: `px-3 py-2 ${!visibleColumns.qta ? 'col-hidden' : ''}`
+  }, item['Qtà'] === '' || item['Qtà'] == null ? '-' : item['Qtà']), /*#__PURE__*/React.createElement("td", {
     className: `px-3 py-2 font-mono text-xs ${!visibleColumns.seriale ? 'col-hidden' : ''}`
   }, editingSeriale[item.ID_Riga] ? /*#__PURE__*/React.createElement("div", {
     className: "flex gap-1"
@@ -6996,6 +7011,7 @@ function Storico(_ref1) {
       ubicazione: true,
       serialeAtteso: false,
       partNumber: true,
+      qta: true,
       serialeRiscontrato: true,
       match: false,
       note: true,
@@ -7875,6 +7891,15 @@ function Storico(_ref1) {
     className: "column-option"
   }, /*#__PURE__*/React.createElement("input", {
     type: "checkbox",
+    id: "col-qta",
+    checked: visibleColumns.qta,
+    onChange: () => toggleColumn('qta')
+  }), /*#__PURE__*/React.createElement("label", {
+    htmlFor: "col-qta"
+  }, "Qtà")), /*#__PURE__*/React.createElement("div", {
+    className: "column-option"
+  }, /*#__PURE__*/React.createElement("input", {
+    type: "checkbox",
     id: "col-serialeRiscontrato",
     checked: visibleColumns.serialeRiscontrato,
     onChange: () => toggleColumn('serialeRiscontrato')
@@ -8095,6 +8120,8 @@ function Storico(_ref1) {
   }, "Seriale Atteso"), /*#__PURE__*/React.createElement("th", {
     className: `px-3 py-2 text-left font-semibold ${!visibleColumns.partNumber ? 'col-hidden' : ''}`
   }, "Part Number"), /*#__PURE__*/React.createElement("th", {
+    className: `px-3 py-2 text-left font-semibold ${!visibleColumns.qta ? 'col-hidden' : ''}`
+  }, "Qtà"), /*#__PURE__*/React.createElement("th", {
     className: `px-3 py-2 text-left font-semibold ${!visibleColumns.serialeRiscontrato ? 'col-hidden' : ''}`
   }, "Seriale Riscontrato"), /*#__PURE__*/React.createElement("th", {
     className: `px-3 py-2 text-left font-semibold ${!visibleColumns.serSN ? 'col-hidden' : ''}`
@@ -8188,6 +8215,8 @@ function Storico(_ref1) {
     })),
     className: "text-blue-500 hover:text-blue-700"
   }, /*#__PURE__*/React.createElement(Icons.Edit, null)))), /*#__PURE__*/React.createElement("td", {
+    className: `px-3 py-2 ${!visibleColumns.qta ? 'col-hidden' : ''}`
+  }, item.Qta === '' || item.Qta == null ? '-' : item.Qta), /*#__PURE__*/React.createElement("td", {
     className: `px-3 py-2 font-mono text-xs font-bold ${!visibleColumns.serialeRiscontrato ? 'col-hidden' : ''}`
   }, item.Seriale_Riscontrato), /*#__PURE__*/React.createElement("td", {
     className: `px-3 py-2 text-center ${!visibleColumns.serSN ? 'col-hidden' : ''}`
@@ -8287,7 +8316,7 @@ function campiGiacenza(it) {
 }
 function campiStorico(it) {
   const g = ((appCache.giacenza || []).find(x => String(x.ID_Riga) === String(it.id_riga_giacenza))) || {};
-  const c = [['Data/Ora', it.Timestamp ? new Date(it.Timestamp).toLocaleString('it-IT') : ''], ['Operatore', it.Operatore], ['Email operatore', it.OperatoreEmail], ['ID Riga Giacenza', it.id_riga_giacenza], ['Po Nr', it.PoNr], ['CDC', it.Cdc], ['Cod. SAP', it.CodSap], ['Descrizione', it.Descrizione], ['Serializzato', it.SerSN], ['Stato', it.Stato], ['Ubicazione', it.Ubicazioni], ['Seriale atteso', it.RISCONTROSERIALEF], ['Seriale riscontrato', it.Seriale_Riscontrato], ['Part Number', it.PartNumber], ['WMS Code', it.WMSCode], ['Match', it.Match], ['Note', it.Note], ['NrDdtForn', g.NrDdtForn], ['Mittente', g.Mittente], ['DataCarico', g.DataCarico], ['DataRicezione', g.DataRicezione]];
+  const c = [['Data/Ora', it.Timestamp ? new Date(it.Timestamp).toLocaleString('it-IT') : ''], ['Operatore', it.Operatore], ['Email operatore', it.OperatoreEmail], ['ID Riga Giacenza', it.id_riga_giacenza], ['Po Nr', it.PoNr], ['CDC', it.Cdc], ['Cod. SAP', it.CodSap], ['Descrizione', it.Descrizione], ['Serializzato', it.SerSN], ['Stato', it.Stato], ['Ubicazione', it.Ubicazioni], ['Seriale atteso', it.RISCONTROSERIALEF], ['Seriale riscontrato', it.Seriale_Riscontrato], ['Part Number', it.PartNumber], ['Qtà', it.Qta], ['WMS Code', it.WMSCode], ['Match', it.Match], ['Note', it.Note], ['NrDdtForn', g.NrDdtForn], ['Mittente', g.Mittente], ['DataCarico', g.DataCarico], ['DataRicezione', g.DataRicezione]];
   Object.keys(g._extra || {}).forEach(k => c.push([k, g._extra[k]]));
   return c;
 }
