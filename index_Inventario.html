@@ -1159,6 +1159,77 @@ function makeStore(schema) {
     },
     // Aggiorna celle trovando la riga tramite la chiave (id_riga / id / email / codice), mai per posizione in cache
     // updates: [{ key, fields: { colonna: valore } }]  — i campi undefined vengono ignorati
+    // Elimina fisicamente le righe con la chiave indicata. Ritorna le righe eliminate (per il log) e le chiavi non trovate.
+    async deleteByKey(sheet, keyCol, keys) {
+      S.invalidate();
+      const cols = S.cols[sheet];
+      const ki = cols.indexOf(keyCol);
+      const res = await gcall(S.url('/values/' + S.rng(sheet, 'A2:' + S.lastCol(sheet))));
+      const vals = res.values || [];
+      const want = new Set((keys || []).map(k => String(k == null ? '' : k).trim()).filter(Boolean));
+      const found = new Set(),
+        rowsDel = [],
+        sheetRows = [];
+      vals.forEach((v, i) => {
+        const k = String(v[ki] == null ? '' : v[ki]).trim();
+        if (k && want.has(k) && !found.has(k)) {
+          found.add(k);
+          sheetRows.push(i + 2);
+          const o = {};
+          cols.forEach((c, j) => {
+            o[c] = v[j] == null ? '' : v[j];
+          });
+          rowsDel.push(o);
+        }
+      });
+      const missing = [...want].filter(k => !found.has(k));
+      if (!sheetRows.length) return {
+        deleted: 0,
+        missing,
+        rows: []
+      };
+      const meta = await gcall(S.url('?fields=sheets.properties(title,sheetId)'));
+      const sp = (meta.sheets || []).find(x => x.properties.title === sheet);
+      if (!sp) throw new Error('Foglio non trovato: ' + sheet);
+      // intervalli contigui, dal basso verso l'alto (così gli indici restano validi)
+      sheetRows.sort((a, b) => b - a);
+      const reqs = [];
+      let end = sheetRows[0],
+        start = sheetRows[0];
+      for (let i = 1; i <= sheetRows.length; i++) {
+        const r = sheetRows[i];
+        if (r === start - 1) {
+          start = r;
+          continue;
+        }
+        reqs.push({
+          deleteDimension: {
+            range: {
+              sheetId: sp.properties.sheetId,
+              dimension: 'ROWS',
+              startIndex: start - 1,
+              endIndex: end
+            }
+          }
+        });
+        if (r !== undefined) {
+          end = r;
+          start = r;
+        }
+      }
+      for (let i = 0; i < reqs.length; i += 400) await gcall(S.url(':batchUpdate'), {
+        method: 'POST',
+        body: {
+          requests: reqs.slice(i, i + 400)
+        }
+      });
+      S.invalidate();
+      return {
+        deleted: sheetRows.length,
+        missing,
+        rows: rowsDel
+      };
+    },
     async updateByKey(sheet, keyCol, updates) {
       let opts = arguments.length > 3 && arguments[3] !== undefined ? arguments[3] : {};
       if (!updates.length) return {
@@ -2592,6 +2663,31 @@ async function api(action) {
           return {
             success: true,
             updated: r.updated,
+            missing: r.missing
+          };
+        }
+      case 'dbDelete':
+        {
+          if (!Auth.user || !Auth.user.isAdmin) throw new Error('Operazione riservata agli admin');
+          const sheet = payload.sheet,
+            key = DB_KEYS[sheet];
+          if (!key) throw new Error('Tabella non gestita: ' + sheet);
+          const keys = payload.keys || [];
+          if (!keys.length) throw new Error('Nessuna riga selezionata');
+          const r = await DB.deleteByKey(sheet, key, keys);
+          // ogni riga eliminata resta nel Log con tutti i suoi campi (serve a recuperarla)
+          await DB.log(r.rows.map(o => ({
+            azione: 'DB_ELIMINA',
+            entita: sheet,
+            chiave: o[key],
+            dettaglio: {
+              motivo: payload.motivo || '',
+              riga: o
+            }
+          })));
+          return {
+            success: true,
+            deleted: r.deleted,
             missing: r.missing
           };
         }
@@ -9515,6 +9611,29 @@ function DatabaseView(_ref12) {
       setResBusy(false);
     }
   };
+  // ELIMINA le righe selezionate (solo admin, con motivo e password)
+  const eliminaSel = async () => {
+    const keys = Array.from(sel);
+    if (!keys.length) return;
+    const prot = await askProtect({
+      titolo: 'ELIMINA ' + keys.length + (keys.length === 1 ? ' riga' : ' righe') + ' da ' + sheet,
+      testo: 'Le righe selezionate (' + keys.length + ') verranno CANCELLATE dal foglio ' + sheet + '.\n' + 'Ogni riga eliminata resta nel Log con tutti i suoi campi.\n' + (sheet === 'GIACENZA' ? 'Attenzione: i riscontri già fatti su queste righe restano in INVENTARIO ma perdono i dati dell\'articolo (DDT, mittente, date…) negli export.' : 'L\'operazione non si può annullare dall\'app.'),
+      motivo: true,
+      digita: 'ELIMINA'
+    });
+    if (!prot) return;
+    setResBusy(true);
+    try {
+      const r = await api('dbDelete', { sheet, keys, motivo: prot.motivo });
+      setSel(new Set());
+      await afterWrite();
+      alert('✅ Eliminate ' + r.deleted + ' righe' + (r.missing && r.missing.length ? '\nNon trovate: ' + r.missing.length : '') + '.');
+    } catch (err) {
+      alert('❌ ' + err.message);
+    } finally {
+      setResBusy(false);
+    }
+  };
   const apriRipristina = async () => {
     setRip({ list: [], sel: new Set(), loading: true });
     try {
@@ -10043,7 +10162,11 @@ function DatabaseView(_ref12) {
   }, "Seleziona tutti i filtrati (", filtered.length, ")"), /*#__PURE__*/React.createElement("button", {
     onClick: () => setSel(new Set()),
     className: "text-xs border px-2 py-1 rounded bg-white"
-  }, "Deseleziona")), /*#__PURE__*/React.createElement("div", {
+  }, "Deseleziona"), /*#__PURE__*/React.createElement("button", {
+    disabled: !sel.size || resBusy,
+    onClick: eliminaSel,
+    className: "text-xs bg-red-600 text-white px-3 py-1 rounded hover:bg-red-700 disabled:opacity-40"
+  }, "\uD83D\uDDD1\uFE0F Elimina selezionate (", sel.size, ")")), /*#__PURE__*/React.createElement("div", {
     className: "space-y-1"
   }, /*#__PURE__*/React.createElement("button", {
     onClick: () => setBonOpen(o => !o),
