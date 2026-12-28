@@ -321,6 +321,19 @@ body{background:var(--bg);color:var(--text);font-family:var(--ff);font-size:14px
 .sndot.ferie{background:var(--ferie-color)}
 .sndot.anag{background:var(--purple)}
 .snb.on.anag{color:var(--purple);border-bottom-color:var(--purple)}
+.snb.on.noti{color:#f472b6;border-bottom-color:#f472b6}
+.noti-badge{display:inline-block;margin-left:6px;min-width:18px;padding:1px 6px;border-radius:9px;background:#f472b6;color:#111;font-size:10px;font-weight:800;line-height:14px;text-align:center}
+.nt-day{border:1px solid var(--border);border-radius:8px;margin:10px 0;overflow:hidden}
+.nt-dh{display:flex;gap:12px;align-items:center;padding:9px 12px;cursor:pointer;font-size:13px;background:rgba(244,114,182,.06)}
+.nt-dh .d{font-weight:800;min-width:120px}
+.nt-day.closed .nt-db{display:none}
+.nt-day.closed .sl-car{transform:none}
+.nt-day .sl-car{transform:rotate(90deg)}
+.nt-tab{width:100%;border-collapse:collapse;font-size:12px}
+.nt-tab th{color:var(--muted);font-family:var(--ffc);font-size:10px;text-transform:uppercase;letter-spacing:.4px;text-align:left;padding:6px 8px;border-bottom:1px solid var(--border)}
+.nt-tab td{padding:6px 8px;border-bottom:1px solid rgba(127,127,127,.12);white-space:nowrap}
+.nt-tab tr.ok td{opacity:.55}
+.nt-tipo{display:inline-block;padding:1px 7px;border-radius:5px;font-size:10px;font-weight:700;background:rgba(244,114,182,.14);color:#f472b6;border:1px solid rgba(244,114,182,.35)}
 .snb.on.log{color:var(--red);border-bottom-color:var(--red)}
 .sec-chip.anag{background:rgba(139,92,246,.1);border:1px solid rgba(139,92,246,.25);color:var(--purple)}
 /* Anagrafica View (sola lettura) */
@@ -1841,6 +1854,7 @@ body.theme-rovere .mob-day-val.we{background:rgba(30,20,10,.1);}
     <button class="snb anag" id="snAnag" onclick="switchSec('anag')" style="display:none"><span class="sndot anag"></span>Anagrafica</button>
     <button class="snb perm" id="snPerm" onclick="switchSec('perm')" style="display:none"><span class="sndot perm"></span>Permessi</button>
     <button class="snb log" id="snLog" onclick="switchSec('log')" style="display:none"><span class="sndot" style="background:var(--red)"></span>Log</button>
+    <button class="snb noti" id="snNoti" onclick="switchSec('noti')" style="display:none"><span class="sndot" style="background:#f472b6"></span>Notifiche<span id="notiBadge" class="noti-badge" style="display:none"></span></button>
     <button class="snb rich" id="snRich" onclick="switchSec('rich')" style="display:none"><span class="sndot" style="background:var(--amber)"></span>Richieste<span id="snRichBadge" style="display:none;margin-left:5px;background:var(--amber);color:#000;border-radius:8px;font-size:9px;font-weight:700;padding:1px 5px">0</span></button>
   </nav>
 
@@ -2152,6 +2166,22 @@ body.theme-rovere .mob-day-val.we{background:rgba(30,20,10,.1);}
   </div>
 
   <!-- ══ ANAGRAFICA DIPENDENTI (sola lettura) ══ -->
+  <div class="sec" id="secNoti">
+    <div class="filters">
+      <div class="fg"><div class="fl">Stato</div>
+        <select id="notiFStato" class="fc" style="min-width:140px" onchange="notiRender()"><option value="da">Da gestire</option><option value="">Tutte</option><option value="ok">Gestite</option></select></div>
+      <div class="fg"><div class="fl">Tipo</div>
+        <select id="notiFTipo" class="fc" style="min-width:160px" onchange="notiRender()"><option value="">— Tutti —</option></select></div>
+      <div class="fg"><div class="fl">Cerca</div>
+        <input id="notiFSearch" class="fc" style="min-width:200px" placeholder="Nome, SAP, responsabile…" oninput="notiRender()"></div>
+      <button class="ba bteal" onclick="notiLoad()">↻ Aggiorna</button>
+      <button class="ba bghost" id="notiBtnOk" onclick="notiSetStato('Gestita')">✓ Segna gestite</button>
+      <button class="ba bghost" onclick="notiSetStato('Da gestire')">↺ Riapri</button>
+      <button class="ba bghost" onclick="notiOpenSheet()">📜 Apri in Google Sheets</button>
+      <div class="finfo" id="notiInfo"></div>
+    </div>
+    <div id="notiContent" style="flex:1;overflow:auto;padding:0 20px 20px"></div>
+  </div>
   <div class="sec" id="secLog">
     <div class="filters">
       <div class="fg"><div class="fl">Mese</div><input id="logPeriodo" class="fc" type="month" style="min-width:150px" onchange="logViewLoad()"></div>
@@ -3238,6 +3268,8 @@ function applyPerm(){
     document.getElementById('permBadge').className='pbadge is-super';
     document.getElementById('snPerm').style.display='';
     var snLogS=document.getElementById('snLog');if(snLogS)snLogS.style.display='';
+    var snNotiS=document.getElementById('snNoti');if(snNotiS)snNotiS.style.display='';
+    setTimeout(notiStartSuper,4000);
     document.getElementById('snFile').style.display='';
     document.getElementById('snFerie').style.display='';
     var snSaldiS=document.getElementById('snSaldi');if(snSaldiS)snSaldiS.style.display='';
@@ -3283,6 +3315,7 @@ function applyPerm(){
   }
   document.getElementById('snPerm').style.display='none';
   var snLogH=document.getElementById('snLog');if(snLogH)snLogH.style.display='none';
+  var snNotiH=document.getElementById('snNoti');if(snNotiH)snNotiH.style.display='none';
   document.getElementById('snCoop').style.display=userSecs.indexOf('coop')!==-1?'':'none';
   document.getElementById('snAts').style.display=userSecs.indexOf('ats')!==-1?'':'none';
   document.getElementById('snFile').style.display=userSecs.indexOf('file')!==-1?'':'none';
@@ -3384,6 +3417,7 @@ function switchSec(s){
   if(s==='anag'&&userSecs.indexOf('anag')===-1)return;
   if(s==='log'&&!isSuperUser)return;
   curSec=s;
+  if(s==='noti'){if(!isSuperUser)return;notiLoad();}
   if(s==='log'){var lp=document.getElementById('logPeriodo');if(lp&&!lp.value){var _n=new Date();lp.value=_n.getFullYear()+'-'+('0'+(_n.getMonth()+1)).slice(-2);}logViewLoad();}
   // Inizializza filtri Piano Ferie al primo accesso
   if(s==='ferie'){
@@ -3403,7 +3437,7 @@ function switchSec(s){
   if(s==='anag'){
     anagViewRender();
   }
-  ['coop','ats','file','perm','ferie','saldi','rich','anag','log'].forEach(function(x){
+  ['coop','ats','file','perm','ferie','saldi','rich','anag','log','noti'].forEach(function(x){
     var nb=document.getElementById('sn'+x.charAt(0).toUpperCase()+x.slice(1));
     var sc=document.getElementById('sec'+x.charAt(0).toUpperCase()+x.slice(1));
     if(nb)nb.className='snb'+(s===x?' on '+x:'');
@@ -3962,6 +3996,8 @@ function coopAeConfirm(){
     coopEmps.push(newEmp);
     mClose('moAddEmp');coopRender();
     logEvent({area:'Anagrafica foglio',azione:'Dipendente aggiunto',sez:'Coop',dip:n,sap:empSap,mese:logMese('coop'),det:logFileName(fid)+' riga '+(rows.n+1)});
+    var _pf=parseFileName(logFileName(fid))||{};
+    notifyNewEmp({sez:'Cooperativa',nome:n,sap:empSap,resp:empResp||_pf.resp||targetResp,plant:empPlant||_pf.plant||targetPlant,origine:'+ Dipendente (Cooperativa)',det:logFileName(fid)});
     toast('✓ '+n+' aggiunto su Drive (riga '+(rows.n+1)+')');
   }).catch(function(e){toast('✗ Dipendente NON aggiunto: '+e.message,'err');})
   .then(function(){btn.disabled=false;});
@@ -4852,6 +4888,8 @@ function aeConfirm(){
     atsEmps.push(newEmp);
     mClose('moAddEmp');atsRender();
     logEvent({area:'Anagrafica foglio',azione:'Dipendente aggiunto',sez:'ATS',dip:n,sap:empId,mese:logMese('ats'),det:logFileName(fid)+' riga '+(rows.n+1)});
+    var _pf=parseFileName(logFileName(fid))||{};
+    notifyNewEmp({sez:'Dipendenti',nome:n,sap:empId,resp:empResp||_pf.resp||targetResp,plant:empPlant||_pf.plant||targetPlant,origine:'+ Dipendente (Dipendenti)',det:logFileName(fid)});
     toast('✓ '+n+' aggiunto su Drive (riga '+(rows.n+1)+')');
   }).catch(function(e){toast('✗ Dipendente NON aggiunto: '+e.message,'err');})
   .then(function(){btn.disabled=false;});
@@ -5891,8 +5929,11 @@ function impDipConfirm(){
   var existing=allFiles.find(function(f){var n=f.name.replace(/\.xlsx$/i,'');return n.toLowerCase()===fname.toLowerCase();});
   var dates=getDates(y,m);
   var mName=MESI[m-1];
+  var _impSez=sec==='both'?'Cooperativa + Dipendenti':(sec==='coop'?'Cooperativa':'Dipendenti');
+  var _impNoti=function(){impDipRows.forEach(function(r){notifyNewEmp({sez:_impSez,nome:r.nome,sap:r.sap,resp:r.resp||resp,plant:r.plant||plant,origine:'Importa Dipendenti (File Import)',det:fname});});};
   if(!existing){
     if(!TOKEN){toast('Effettua il login prima','err');return;}
+    _impNoti();
     toast('⏳ Creo Spreadsheet con i dipendenti importati…','warn');
     var extraEmps=impDipRows.map(function(r){return{sap:r.sap,nome:r.nome,plant:r.plant||plant,resp:r.resp||resp};});
     buildAndCreateSpreadsheet(fname,resp,plant,y,m,mName,dates,extraEmps);
@@ -5927,6 +5968,7 @@ function impDipConfirm(){
   }).then(function(){
     toast('✅ '+impDipRows.length+' dipendenti aggiunti a '+fname);
     logEvent({area:'File',azione:'Import dipendenti',sez:sheetsToWrite.join(', '),det:fname+' — '+impDipRows.map(function(r){return r.nome||r.sap||'';}).join(', ')});
+    _impNoti();
     loadAllFiles();
   }).catch(function(e){toast('✗ '+e.message,'err');});
 }
@@ -7935,6 +7977,216 @@ var RL=(function(){
 })();
 function listFiles(q){return gFetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&fields=files(id,name,mimeType)&pageSize=200').then(function(r){return r.files||[];});}
 function downloadFile(id){return RL.acquire().then(function(){return fetch('https://www.googleapis.com/drive/v3/files/'+id+'?alt=media',{headers:{Authorization:'Bearer '+getToken()}});}).then(function(r){if(!r.ok)throw new Error('Download fallito: '+r.status);RL.reportSuccess();return r.blob();});}
+// ═══ NOTIFICHE ═══
+// Google Sheet "Notifiche_Presenze" (cartella config), due tab:
+//  • Notifiche: una riga per evento (values:append → sicuro con più utenti)
+//  • Registro:  chiavi dei dipendenti già conosciuti (sap:XXX o nome:xxx) per capire
+//               se un dipendente è davvero nuovo. Inizializzato dal super utente
+//               leggendo i file degli ultimi 6 mesi + anagrafica.
+// Tipi previsti: "Nuovo dipendente" (oggi); la struttura è pronta per altri tipi.
+var NOTI_NAME='Notifiche_Presenze';
+var NOTI_HDR=['ID','Data/Ora','Tipo','Sezione','Nominativo','SAP','Responsabile','Plant','Origine','Dettagli','Creato da','Nome utente','Stato','Gestita da','Gestita il'];
+var REG_HDR=['Chiave','Nominativo','SAP','Origine','Data/Ora'];
+var _notiFileP=null,_notiReg=null,_notiRegT=0,_notiRows=[],_notiSel={},_notiInit=false;
+function _notiFile(){
+  if(_notiFileP)return _notiFileP;
+  var q='"'+FOLDER_ID_JSON+'" in parents and name="'+NOTI_NAME+'" and mimeType="application/vnd.google-apps.spreadsheet" and trashed=false';
+  var list=function(){return gFetch('https://www.googleapis.com/drive/v3/files?q='+encodeURIComponent(q)+'&orderBy=createdTime&fields=files(id)&pageSize=5').then(function(r){return r.files||[];});};
+  _notiFileP=list().then(function(files){
+    if(files.length)return files[0].id;
+    return fetch('https://sheets.googleapis.com/v4/spreadsheets',{method:'POST',headers:{Authorization:'Bearer '+getToken(),'Content-Type':'application/json'},
+      body:JSON.stringify({properties:{title:NOTI_NAME},sheets:[{properties:{title:'Notifiche',gridProperties:{frozenRowCount:1}}},{properties:{title:'Registro',gridProperties:{frozenRowCount:1}}}]})
+    }).then(function(r){return r.json();}).then(function(ss){
+      if(!ss.spreadsheetId)throw new Error('creazione file notifiche non riuscita');
+      return fetch('https://www.googleapis.com/drive/v3/files/'+ss.spreadsheetId+'?addParents='+FOLDER_ID_JSON+'&removeParents=root&fields=id',
+        {method:'PATCH',headers:{Authorization:'Bearer '+getToken(),'Content-Type':'application/json'},body:'{}'})
+      .then(function(){return sheetsBatchUpdate(ss.spreadsheetId,[{range:'Notifiche!A1',values:[NOTI_HDR]},{range:'Registro!A1',values:[REG_HDR]}]);});
+    }).then(list).then(function(f2){return f2[0].id;});
+  });
+  _notiFileP.catch(function(){_notiFileP=null;});
+  return _notiFileP;
+}
+function _notiAppend(id,tab,rows){
+  return fetch('https://sheets.googleapis.com/v4/spreadsheets/'+id+'/values/'+encodeURIComponent(tab+'!A1')+':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS',{
+    method:'POST',headers:{Authorization:'Bearer '+getToken(),'Content-Type':'application/json'},body:JSON.stringify({values:rows})
+  }).then(function(r){if(!r.ok)throw new Error('notifiche: scrittura '+r.status);});
+}
+function notiSapReale(sap){sap=String(sap||'').trim();return !!sap&&!/^(ATS|C)-\d+$/i.test(sap);}
+function notiKey(sap,nome){return notiSapReale(sap)?'sap:'+String(sap).trim().toLowerCase():'nome:'+normNome(nome);}
+function _notiRegLoad(force){
+  if(_notiReg&&!force&&Date.now()-_notiRegT<120000)return Promise.resolve(_notiReg);
+  return _notiFile().then(function(id){return sheetsRead(id,'Registro!A2:A');}).then(function(v){
+    var set={};(v||[]).forEach(function(r){if(r[0])set[String(r[0])]=1;});
+    _notiReg=set;_notiRegT=Date.now();return set;
+  });
+}
+// Da chiamare quando un dipendente viene creato. Notifica solo se non era già conosciuto.
+// d: {sez, nome, sap, resp, plant, origine, det}
+var _notiQ=Promise.resolve();
+function notifyNewEmp(d){
+  if(!uEmail||bridgeMode||!d||!(d.nome||d.sap))return;
+  // in coda: più dipendenti importati insieme vengono controllati uno dopo l'altro
+  _notiQ=_notiQ.then(function(){
+    var key=notiKey(d.sap,d.nome);
+    return _notiFile().then(function(id){
+      return _notiRegLoad().then(function(reg){
+        if(reg[key])return;
+        var init=!!reg['#init'];
+        var now=new Date(),ts=_logTs(now);
+        reg[key]=1;
+        var nid='N'+now.getTime().toString(36)+Math.random().toString(36).slice(2,5);
+        return _notiAppend(id,'Registro',[[key,d.nome||'',d.sap||'',d.origine||'',ts]]).then(function(){
+          return _notiAppend(id,'Notifiche',[[nid,ts,'Nuovo dipendente',d.sez||'',d.nome||'',notiSapReale(d.sap)?d.sap:'',d.resp||'',d.plant||'',d.origine||'',
+            (d.det||'')+(init?'':' [registro non ancora inizializzato: verificare]'),uEmail,uName||'','Da gestire','','']]);
+        }).then(function(){if(isSuperUser)notiBadgeRefresh();});
+      });
+    }).catch(function(e){console.warn('[WMS] notifica nuovo dipendente non registrata:',e&&e.message);});
+  });
+}
+// Inizializzazione registro (super utente, una volta): dipendenti già esistenti = non nuovi
+function notiInitRegistro(){
+  if(!isSuperUser)return Promise.resolve();
+  return _notiRegLoad(true).then(function(reg){
+    if(reg['#init'])return;
+    var now=new Date(),mesi=[];
+    for(var k=0;k<6;k++){var dd=new Date(now.getFullYear(),now.getMonth()-k,1);mesi.push(dd.getFullYear()*100+dd.getMonth()+1);}
+    var files=(_allFilesRaw.length?_allFilesRaw:allFiles).filter(function(f){var p=parseFileName(f.name);return p&&!/\.xlsx$/i.test(f.name)&&mesi.indexOf(p.year*100+p.month)!==-1;});
+    var found={},nomi={};
+    var add=function(sap,nome,orig){var key=notiKey(sap,nome);if(!found[key]){found[key]=[key,nome||'',notiSapReale(sap)?sap:'',orig,_logTs(new Date())];}};
+    ((permConfig&&permConfig.dipendenti)||[]).forEach(function(a){if(!a._esempio&&(a.sap||a.nome))add(a.sap,a.nome,'anagrafica');});
+    var done=0;
+    var info=function(){var el=document.getElementById('notiInfo');if(el)el.textContent='Inizializzo il registro dipendenti: '+done+'/'+files.length+' file…';};
+    info();
+    return files.reduce(function(pr,f){
+      return pr.then(function(){
+        var p=parseFileName(f.name),tabs=[MESI[p.month-1]+'_ATS',MESI[p.month-1]+'_Coop'];
+        return gFetch('https://sheets.googleapis.com/v4/spreadsheets/'+f.id+'?fields=sheets.properties').then(function(meta){
+          var have=(meta.sheets||[]).map(function(x){return x.properties.title;});
+          var rg=tabs.filter(function(t){return have.indexOf(t)!==-1;});
+          if(!rg.length)return;
+          return gFetch('https://sheets.googleapis.com/v4/spreadsheets/'+f.id+'/values:batchGet?'+rg.map(function(t){return 'ranges='+encodeURIComponent("'"+t+"'!A1:E1000");}).join('&')).then(function(r){
+            (r.valueRanges||[]).forEach(function(vr){
+              (vr.values||[]).forEach(function(row){
+                var isSig=[2,3,4].some(function(c){return String(row[c]||'').trim().toLowerCase()==='sigla';});
+                if(isSig&&(row[0]||row[1]))add(String(row[0]||'').trim(),String(row[1]||'').trim(),'file '+f.name);
+              });
+            });
+          });
+        }).catch(function(e){console.warn('[WMS] registro: '+f.name,e&&e.message);});
+      }).then(function(){done++;info();return new Promise(function(r){setTimeout(r,200);});});
+    },Promise.resolve()).then(function(){
+      var rows=Object.keys(found).filter(function(k){return !reg[k];}).map(function(k){return found[k];});
+      rows.push(['#init','','','registro inizializzato da '+uEmail,_logTs(new Date())]);
+      return _notiFile().then(function(id){return _notiAppend(id,'Registro',rows);}).then(function(){
+        rows.forEach(function(r){reg[r[0]]=1;});
+        var el=document.getElementById('notiInfo');if(el)el.textContent='Registro inizializzato: '+(rows.length-1)+' dipendenti già esistenti';
+        logEvent({area:'Notifiche',azione:'Registro dipendenti inizializzato',det:(rows.length-1)+' dipendenti da '+files.length+' file (ultimi 6 mesi) + anagrafica'});
+      });
+    });
+  });
+}
+function notiStartSuper(_tent){
+  if(!isSuperUser||bridgeMode||_notiInit)return;
+  // l'inizializzazione del registro ha bisogno dell'elenco file: aspetto che sia caricato
+  if(!allFiles.length){_tent=(_tent||0)+1;if(_tent<30)setTimeout(function(){notiStartSuper(_tent);},4000);return;}
+  _notiInit=true;
+  notiInitRegistro().catch(function(e){console.warn('[WMS] registro notifiche:',e&&e.message);_notiInit=false;}).then(notiBadgeRefresh);
+  setInterval(notiBadgeRefresh,5*60*1000);
+}
+function notiBadgeRefresh(){
+  if(!isSuperUser)return Promise.resolve();
+  return notiRead().then(function(){
+    var n=_notiRows.filter(function(r){return r.stato!=='Gestita';}).length;
+    var b=document.getElementById('notiBadge');if(b){b.textContent=n;b.style.display=n?'':'none';}
+    if(curSec==='noti')notiRender();
+  }).catch(function(){});
+}
+function notiRead(){
+  return _notiFile().then(function(id){return sheetsRead(id,'Notifiche!A1:O5000');}).then(function(v){
+    _notiRows=(v||[]).slice(1).map(function(r,i){
+      return{row:i+2,id:r[0]||'',ts:String(r[1]||''),tipo:r[2]||'',sez:r[3]||'',nome:r[4]||'',sap:r[5]||'',resp:r[6]||'',plant:r[7]||'',
+        origine:r[8]||'',det:r[9]||'',by:r[10]||'',byNome:r[11]||'',stato:r[12]||'Da gestire',okBy:r[13]||'',okTs:r[14]||''};
+    }).filter(function(r){return r.id;});
+    return _notiRows;
+  });
+}
+function notiLoad(){
+  setEl('notiContent',spinH('Caricamento notifiche…'));
+  notiRead().then(function(){
+    var tipi={};_notiRows.forEach(function(r){tipi[r.tipo]=1;});
+    var sel=document.getElementById('notiFTipo'),cur=sel.value;
+    sel.innerHTML='<option value="">— Tutti —</option>'+Object.keys(tipi).sort().map(function(t){return '<option>'+esc(t)+'</option>';}).join('');
+    sel.value=tipi[cur]?cur:'';
+    var n=_notiRows.filter(function(r){return r.stato!=='Gestita';}).length;
+    var b=document.getElementById('notiBadge');if(b){b.textContent=n;b.style.display=n?'':'none';}
+    notiRender();
+  }).catch(function(e){setEl('notiContent','<div class="state"><div class="state-ico">⚠️</div><div class="state-title">Errore</div><div style="color:var(--muted)">'+esc(e.message||e)+'</div></div>');});
+}
+function notiRender(){
+  var st=document.getElementById('notiFStato').value,tp=document.getElementById('notiFTipo').value;
+  var q=(document.getElementById('notiFSearch').value||'').toLowerCase().trim();
+  var list=_notiRows.filter(function(r){
+    if(st==='da'&&r.stato==='Gestita')return false;
+    if(st==='ok'&&r.stato!=='Gestita')return false;
+    if(tp&&r.tipo!==tp)return false;
+    if(q&&[r.nome,r.sap,r.resp,r.plant,r.byNome,r.by].join(' ').toLowerCase().indexOf(q)===-1)return false;
+    return true;
+  }).sort(function(a,b){return a.ts<b.ts?1:a.ts>b.ts?-1:0;});
+  var tot=_notiRows.filter(function(r){return r.stato!=='Gestita';}).length;
+  document.getElementById('notiInfo').textContent=list.length+' notifiche mostrate · '+tot+' da gestire';
+  if(!list.length){setEl('notiContent','<div class="state"><div class="state-ico">🔔</div><div class="state-title">Nessuna notifica</div></div>');return;}
+  var byDay={};list.forEach(function(r){var d=r.ts.slice(0,10);(byDay[d]=byDay[d]||[]).push(r);});
+  var h='';
+  Object.keys(byDay).sort().reverse().forEach(function(d,ix){
+    var rr=byDay[d],da=rr.filter(function(r){return r.stato!=='Gestita';}).length;
+    var cnt={};rr.forEach(function(r){cnt[r.tipo]=(cnt[r.tipo]||0)+1;});
+    h+='<div class="nt-day'+(ix>6?' closed':'')+'"><div class="nt-dh" onclick="this.parentNode.classList.toggle(\'closed\')">'
+      +'<span class="sl-car">▶</span><span class="d">'+d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(0,4)+'</span>'
+      +'<span>'+Object.keys(cnt).map(function(t){return cnt[t]+' × '+esc(t);}).join(' · ')+'</span>'
+      +'<span style="margin-left:auto;color:'+(da?'#f472b6':'var(--muted)')+'">'+(da?da+' da gestire':'tutte gestite')+'</span>'
+      +'<button class="ba bghost" style="padding:2px 8px;font-size:11px" onclick="event.stopPropagation();notiSelDay(\''+d+'\')">Seleziona giorno</button></div>'
+      +'<div class="nt-db"><table class="nt-tab"><thead><tr><th></th><th>Ora</th><th>Tipo</th><th>Sezione</th><th>Nominativo</th><th>Matricola / SAP</th><th>Responsabile</th><th>Plant</th><th>Creato da</th><th>Origine</th><th>Stato</th></tr></thead><tbody>';
+    rr.forEach(function(r){
+      var ok=r.stato==='Gestita';
+      h+='<tr class="'+(ok?'ok':'')+'"><td><input type="checkbox" '+(_notiSel[r.id]?'checked':'')+' onchange="_notiSel[\''+r.id+'\']=this.checked"></td>'
+        +'<td>'+esc(r.ts.slice(11,16))+'</td><td><span class="nt-tipo">'+esc(r.tipo)+'</span></td><td>'+esc(r.sez)+'</td>'
+        +'<td><strong>'+esc(r.nome)+'</strong></td><td>'+esc(r.sap||'—')+'</td><td>'+esc(r.resp)+'</td><td>'+esc(r.plant)+'</td>'
+        +'<td title="'+esc(r.by)+'">'+esc(r.byNome||r.by)+'</td><td title="'+esc(r.det)+'" style="color:var(--muted)">'+esc(r.origine)+(/verificare/.test(r.det)?' ⚠️':'')+'</td>'
+        +'<td'+(ok?' title="'+esc(r.okBy+' '+r.okTs)+'"':'')+' style="color:'+(ok?'var(--green)':'#f472b6')+'">'+(ok?'✓ Gestita':'Da gestire')+'</td></tr>';
+    });
+    h+='</tbody></table></div></div>';
+  });
+  setEl('notiContent',h);
+}
+function notiSelDay(d){
+  var rr=_notiRows.filter(function(r){return r.ts.slice(0,10)===d;});
+  var all=rr.every(function(r){return _notiSel[r.id];});
+  rr.forEach(function(r){_notiSel[r.id]=!all;});
+  notiRender();
+}
+function notiSetStato(stato){
+  var ids=Object.keys(_notiSel).filter(function(k){return _notiSel[k];});
+  var rows=_notiRows.filter(function(r){return ids.indexOf(r.id)!==-1;});
+  if(!rows.length){toast('Seleziona almeno una notifica','warn');return;}
+  var ts=_logTs(new Date());
+  _notiFile().then(function(id){
+    // rilettura per sicurezza: le righe si aggiungono solo in coda, ma verifico che l'ID sia ancora sulla stessa riga
+    return sheetsRead(id,'Notifiche!A1:A5000').then(function(v){
+      var data=[];
+      rows.forEach(function(r){
+        var ri=(v||[]).findIndex(function(x){return x[0]===r.id;});if(ri<1)return;
+        data.push({range:'Notifiche!M'+(ri+1)+':O'+(ri+1),values:[[stato,stato==='Gestita'?uEmail:'',stato==='Gestita'?ts:'']]});
+      });
+      return sheetsBatchUpdate(id,data).then(function(){return data.length;});
+    });
+  }).then(function(n){
+    _notiSel={};toast('✓ '+n+' notifiche: '+stato);
+    logEvent({area:'Notifiche',azione:'Notifiche '+(stato==='Gestita'?'gestite':'riaperte'),det:rows.map(function(r){return r.nome+' ('+(r.sap||'—')+')';}).slice(0,20).join(', ')});
+    notiLoad();
+  }).catch(function(e){toast('✗ '+e.message,'err');});
+}
+function notiOpenSheet(){_notiFile().then(function(id){window.open('https://docs.google.com/spreadsheets/d/'+id,'_blank');});}
+
 // ═══ SOVRAPPOSIZIONE ORARI TRA RESPONSABILI ═══
 // Lo stesso dipendente (stesso SAP) può lavorare per più responsabili nello stesso giorno,
 // ma gli orari non possono accavallarsi. Blocco al salvataggio (popup, modifica IN/OUT,
@@ -10748,6 +11000,7 @@ var richFormTipo = 'F';
 // Tipi richiedibili con label breve
 var RICH_TIPI = [
   {code:'F',    label:'Ferie',     color:'var(--c-F)'},
+  {code:'F/2',  label:'½ G. Ferie',color:'var(--c-hF)'},
   {code:'HP',   label:'Ore Perm.', color:'var(--c-HP)',  hasQty:true},
   {code:'104',  label:'G. 104',    color:'var(--c-104)'},
   {code:'H104', label:'Ore 104',   color:'var(--c-H104)',hasQty:true},
@@ -10861,7 +11114,17 @@ function savePermConfigWithDips(){
     body.set(ab); body.set(bb,ab.length); body.set(cb,ab.length+bb.length);
     return fetch('https://www.googleapis.com/upload/drive/v3/files/'+configFileId+'?uploadType=multipart',
       {method:'PATCH',headers:{Authorization:'Bearer '+getToken(),'Content-Type':'multipart/related; boundary='+bnd},body:body});
-  }).then(function(r){return r.json();}).then(function(d){logConfigSaved('Anagrafica / Richieste');return d;});
+  }).then(function(r){return r.json();}).then(function(d){
+    // nuove schede in anagrafica → notifica (il registro scarta chi esisteva già)
+    try{
+      var prima={};((_cfgSnap&&_cfgSnap.dipendenti)||[]).forEach(function(x){prima[notiKey(x.sap,x.nome)]=1;});
+      (permConfig.dipendenti||[]).forEach(function(x){
+        if(x._esempio||!(x.sap||x.nome)||prima[notiKey(x.sap,x.nome)])return;
+        notifyNewEmp({sez:'Dipendenti',nome:x.nome,sap:x.sap,resp:x.responsabile_nome||'',plant:x.plant||'',origine:'Anagrafica (Richieste)',det:x.email_google||x.email_lavoro||''});
+      });
+    }catch(e){console.warn('[WMS] notifiche anagrafica:',e);}
+    logConfigSaved('Anagrafica / Richieste');return d;
+  });
 }
 
 // ── Identifica il profilo dell'utente loggato ───────────────────────────────
@@ -11292,12 +11555,13 @@ function richBuildCard(r, em, isResp, isSup, isAdm){
 
   // Residuo del dipendente al momento — solo per F/HP, gli unici tipi
   // tracciati; aiuta chi approva a vedere subito se la richiesta lo supera.
-  if(r.dipendente_sap && (r.tipo_code==='F' || r.tipo_code==='HP')){
+  if(r.dipendente_sap && (r.tipo_code==='F' || r.tipo_code==='F/2' || r.tipo_code==='HP')){
     var resC = richCalcResiduo(r.dipendente_sap);
     if(resC){
-      if(r.tipo_code==='F'){
-        var overF = r.giorni_lavorativi>resC.ferie;
-        h += '<div style="font-size:11px;margin-top:4px;color:'+(overF?'var(--red)':'var(--muted)')+'">'+(overF?'⚠️ ':'🏖 ')+'Residuo ferie: '+resC.ferie+' gg'+(overF?' — la richiesta lo supera':'')+'</div>';
+      if(r.tipo_code==='F'||r.tipo_code==='F/2'){
+        var ggReq = r.tipo_code==='F/2' ? (r.giorni_lavorativi||1)*0.5 : r.giorni_lavorativi;
+        var overF = ggReq>resC.ferie;
+        h += '<div style="font-size:11px;margin-top:4px;color:'+(overF?'var(--red)':'var(--muted)')+'">'+(overF?'⚠️ ':'🏖 ')+'Residuo ferie: '+resC.ferie+' gg'+(r.tipo_code==='F/2'?' (richiesti '+ggReq+' gg: mezze giornate)':'')+(overF?' — la richiesta lo supera':'')+'</div>';
       } else {
         var qtyMatch=/^([\d.]+)/.exec(r.tipo||'');
         var qty=qtyMatch?parseFloat(qtyMatch[1]):1;
@@ -11312,7 +11576,7 @@ function richBuildCard(r, em, isResp, isSup, isAdm){
   h += '<div style="text-align:right;flex-shrink:0">';
   h += '<span class="rich-stato '+esc(r.stato)+'">'+statoLabel[r.stato]+'</span>';
   h += '<div class="rich-card-dates" style="margin-top:4px">'+esc(dataStr)+'</div>';
-  h += '<div class="rich-card-gg">'+esc(r.giorni_lavorativi)+' gg lav.</div>';
+  h += '<div class="rich-card-gg">'+esc(r.giorni_lavorativi)+' gg lav.'+(r.tipo_code==='F/2'?' × ½':'')+'</div>';
   h += '</div>';
   h += '</div>';
 
@@ -11392,7 +11656,7 @@ function richCheckResiduoWarn(){
   if(!el) return;
   var profile = currentDipendente || (currentRespProfile ? {sap:''} : null);
   var sap = profile ? profile.sap : '';
-  if(!sap || (richFormTipo!=='F' && richFormTipo!=='HP')){el.textContent='';return;}
+  if(!sap || (richFormTipo!=='F' && richFormTipo!=='F/2' && richFormTipo!=='HP')){el.textContent='';return;}
   var res = richCalcResiduo(sap);
   if(!res){el.textContent='';return;}
   var dal=document.getElementById('richDal'), al=document.getElementById('richAl');
@@ -11400,7 +11664,11 @@ function richCheckResiduoWarn(){
   if(!d1||!d2||isNaN(d1)||isNaN(d2)){el.textContent='';return;}
   var gg=0,cur=new Date(d1);
   while(cur<=d2){var wd=cur.getDay(),m=cur.getMonth()+1,day=cur.getDate(),y=cur.getFullYear();if(wd!==0&&wd!==6&&!isHoliday(day,m,y))gg++;cur.setDate(cur.getDate()+1);}
-  if(richFormTipo==='F'){
+  if(richFormTipo==='F/2'){
+    var ggF=gg*0.5;
+    if(ggF>res.ferie){el.innerHTML='⚠️ Superi il residuo ferie: '+res.ferie+' gg disponibili, '+ggF+' richiesti (mezze giornate)';el.style.color='var(--red)';}
+    else{el.innerHTML='✓ '+round1(res.ferie-ggF)+' gg residui dopo questa richiesta ('+gg+' mezz'+(gg===1?'a giornata':'e giornate')+' = '+ggF+' gg)';el.style.color='var(--muted)';}
+  } else if(richFormTipo==='F'){
     if(gg>res.ferie){el.innerHTML='⚠️ Superi il residuo ferie: '+res.ferie+' gg disponibili, '+gg+' richiesti';el.style.color='var(--red)';}
     else{el.innerHTML='✓ '+(res.ferie-gg)+' gg residui dopo questa richiesta';el.style.color='var(--muted)';}
   } else if(richFormTipo==='HP'){
@@ -11445,7 +11713,7 @@ function moMailSend(){
 function richMailtoRichiesta(req){
   if(!req.responsabile_email) return;
   var destinatari = [req.responsabile_email].concat((req.responsabile_email_extra||[]).map(richNotificaEmailPer));
-  var tipoLabel = {F:'Ferie',HP:'Ore Permesso',104:'Giornata 104',H104:'Ore 104',CP:'Congedo Parentale',HPE:'Ore Permesso Esami',PE:'Permesso Esami',HPVM:'Permesso Visita Medica'};
+  var tipoLabel = {F:'Ferie','F/2':'Mezza giornata ferie',HP:'Ore Permesso',104:'Giornata 104',H104:'Ore 104',CP:'Congedo Parentale',HPE:'Ore Permesso Esami',PE:'Permesso Esami',HPVM:'Permesso Visita Medica'};
   var label = tipoLabel[req.tipo_code] || req.tipo_code || req.tipo;
   var dalIT = fmtDateIT(req.data_dal), alIT = fmtDateIT(req.data_al);
   var periodo = req.data_dal===req.data_al ? dalIT : dalIT+' → '+alIT;
@@ -11476,7 +11744,7 @@ function richMailtoEsito(req){
   var destinatari = [req.dipendente_email].concat(req.dipendente_email_lavoro?[req.dipendente_email_lavoro]:[]).concat(req.dipendente_email_extra||[]);
   // Dedup case-insensitive
   var seen={};destinatari=destinatari.filter(function(e){var k=e.toLowerCase();if(seen[k])return false;seen[k]=true;return true;});
-  var tipoLabel = {F:'Ferie',HP:'Ore Permesso',104:'Giornata 104',H104:'Ore 104',CP:'Congedo Parentale',HPE:'Ore Permesso Esami',PE:'Permesso Esami',HPVM:'Permesso Visita Medica'};
+  var tipoLabel = {F:'Ferie','F/2':'Mezza giornata ferie',HP:'Ore Permesso',104:'Giornata 104',H104:'Ore 104',CP:'Congedo Parentale',HPE:'Ore Permesso Esami',PE:'Permesso Esami',HPVM:'Permesso Visita Medica'};
   var label = tipoLabel[req.tipo_code] || req.tipo_code || req.tipo;
   var dalIT = fmtDateIT(req.data_dal), alIT = fmtDateIT(req.data_al);
   var periodo = req.data_dal===req.data_al ? dalIT : dalIT+' → '+alIT;
@@ -11859,7 +12127,7 @@ function richScriviSuDrive(req){
   return Promise.all(promises).then(function(){
     // Aggiorna ferieResiduo se è F o HP
     var code = req.tipo_code||'F';
-    if(code==='F'||code==='HP'){
+    if(code==='F'||code==='F/2'||code==='HP'){
       // Raggruppa per anno (una richiesta a cavallo d'anno scrive su due file residuo)
       var opsByYear={};
       var cur2=new Date(d1);
