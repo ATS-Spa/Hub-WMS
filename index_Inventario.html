@@ -6064,6 +6064,12 @@ function ModeLista(_ref0) {
     } : i);
     setGiacenza(updatedGiacenza);
     appCache.giacenza = updatedGiacenza;
+    // la copia della riga già spuntata deve seguire la modifica (altrimenti la verifica usa il dato vecchio)
+    setSelected(prev => prev.map(sx => sx.ID_Riga === item.ID_Riga ? {
+      ...sx,
+      Ubicazioni: newUbic,
+      Note: updatedNote
+    } : sx));
 
     // Aggiorna filteredData
     let filtered = updatedGiacenza.filter(i => !i.inventariato);
@@ -6108,6 +6114,11 @@ function ModeLista(_ref0) {
     } : i);
     setGiacenza(updatedGiacenza);
     appCache.giacenza = updatedGiacenza;
+    setSelected(prev => prev.map(sx => sx.ID_Riga === item.ID_Riga ? {
+      ...sx,
+      PartNumber: newPN,
+      Note: newNote
+    } : sx));
 
     // Aggiorna filteredData
     let filtered = updatedGiacenza.filter(i => !i.inventariato);
@@ -6151,6 +6162,10 @@ function ModeLista(_ref0) {
     } : i);
     setGiacenza(updatedGiacenza);
     appCache.giacenza = updatedGiacenza;
+    setSelected(prev => prev.map(sx => sx.ID_Riga === item.ID_Riga ? {
+      ...sx,
+      Note: newNote
+    } : sx));
     setEditingNote(prev => {
       const n = {
         ...prev
@@ -7204,6 +7219,9 @@ function Storico(_ref1) {
     _useState130 = _slicedToArray(_useState129, 2),
     editingPartNumber = _useState130[0],
     setEditingPartNumber = _useState130[1];
+  const _eqs = useState({}),
+    editingQtaS = _eqs[0],
+    setEditingQtaS = _eqs[1];
   const _useState131 = useState({}),
     _useState132 = _slicedToArray(_useState131, 2),
     editingNote = _useState132[0],
@@ -7491,6 +7509,96 @@ function Storico(_ref1) {
       console.error('❌ Errore database:', err);
       alert('⚠️ Errore sincronizzazione Part Number: ' + err.message);
     }
+  };
+  // Modifica la quantità di un riscontro e riallinea la riga in giacenza/Lista:
+  // se la somma dei riscontri scende sotto la quantità originale, la riga torna in Lista per la differenza.
+  const updateQtaStorico = async (item, raw) => {
+    setEditingQtaS(prev => {
+      const n = {
+        ...prev
+      };
+      delete n[item.id];
+      return n;
+    });
+    if (String(raw).trim() === '' || String(raw).trim() === String(item.Qta)) return;
+    if (!qtaValida(raw)) return alert('Quantità non valida: inserisci un numero maggiore di 0');
+    const q = qtaParse(raw);
+    if (q === Number(item.Qta)) return;
+    const logMessage = `Qtà modificata da ${item.Qta === '' || item.Qta == null ? '-' : item.Qta} a ${q} - ${user.nome || user.username} ${new Date().toLocaleDateString('it-IT')}`;
+    const updatedNote = item.Note ? `${item.Note} | ${logMessage}` : logMessage;
+    const updated = storico.map(i => i.id === item.id ? {
+      ...i,
+      Qta: q,
+      Note: updatedNote
+    } : i);
+    setStorico(updated);
+    setFilteredData(prev => prev.map(i => i.id === item.id ? {
+      ...i,
+      Qta: q,
+      Note: updatedNote
+    } : i));
+    appCache.storico = updated;
+    // riallinea la riga in giacenza (se presente)
+    const idRiga = String(item.id_riga_giacenza || '').trim();
+    let gMatch = item.Match || 'OK',
+      parz = false;
+    try {
+      let gList = appCache.giacenza;
+      if (!gList && idRiga) gList = (await api('getGiacenza')).data || [];
+      const g = (gList || []).find(x => String(x.ID_Riga) === idRiga);
+      if (g) {
+        const orig = qtaParse(g.QtaOrig !== undefined ? g.QtaOrig : g['Qtà']);
+        const base = orig === null || isNaN(orig) ? 1 : orig;
+        const altri = updated.filter(i => String(i.id_riga_giacenza || '').trim() === idRiga && i.id !== item.id).reduce((a, i) => a + (qtaParse(i.Qta) > 0 ? qtaParse(i.Qta) : 0), 0);
+        const trovata = altri + q;
+        parz = trovata < base;
+        const newG = (gList || []).map(x => x.ID_Riga !== g.ID_Riga ? x : parz ? {
+          ...x,
+          inventariato: false,
+          parziale: true,
+          QtaOrig: base,
+          QtaTrovata: trovata,
+          'Qtà': qtaSub(base, trovata)
+        } : {
+          ...x,
+          inventariato: true,
+          parziale: false,
+          QtaOrig: base,
+          QtaTrovata: trovata,
+          'Qtà': base,
+          Match: x.Match === '' ? gMatch : x.Match
+        });
+        appCache.giacenza = newG;
+        window.dispatchEvent(new CustomEvent('ats-data-updated', {
+          detail: {
+            giacenza: newG,
+            storico: updated
+          }
+        }));
+      }
+    } catch (err) {
+      console.warn('⚠️ Riallineamento giacenza locale non riuscito:', err);
+    }
+    try {
+      await api('updateRiscontroEGiacenza', {
+        id: item.id,
+        id_riga: idRiga || undefined,
+        inventario: {
+          qta: q,
+          note: updatedNote
+        },
+        ...(idRiga ? {
+          giacenza: {
+            match: parz ? '' : gMatch
+          }
+        } : {}),
+        azione: 'MODIFICA_QTA_STORICO'
+      });
+    } catch (err) {
+      console.error('❌ Errore database:', err);
+      alert('⚠️ Errore sincronizzazione quantità: ' + err.message);
+    }
+    if (parz) alert('ℹ️ La quantità è inferiore all\'originale: la riga è tornata nella Lista per la differenza.');
   };
   const updateNoteStorico = async (item, newNote) => {
     const updated = storico.map(i => i.id === item.id ? {
@@ -8444,7 +8552,33 @@ function Storico(_ref1) {
     className: "text-blue-500 hover:text-blue-700"
   }, /*#__PURE__*/React.createElement(Icons.Edit, null)))), /*#__PURE__*/React.createElement("td", {
     className: `px-3 py-2 ${!visibleColumns.qta ? 'col-hidden' : ''}`
-  }, item.Qta === '' || item.Qta == null ? '-' : item.Qta), /*#__PURE__*/React.createElement("td", {
+  }, editingQtaS[item.id] ? /*#__PURE__*/React.createElement("input", {
+    type: "text",
+    inputMode: "decimal",
+    defaultValue: item.Qta,
+    onBlur: e => updateQtaStorico(item, e.target.value),
+    onKeyDown: e => {
+      if (e.key === 'Enter') e.target.blur();
+      if (e.key === 'Escape') setEditingQtaS(prev => {
+        const n = {
+          ...prev
+        };
+        delete n[item.id];
+        return n;
+      });
+    },
+    className: "px-2 py-1 border rounded text-xs w-16 text-right",
+    autoFocus: true
+  }) : /*#__PURE__*/React.createElement("div", {
+    className: "flex gap-1 items-center"
+  }, /*#__PURE__*/React.createElement("span", null, item.Qta === '' || item.Qta == null ? '-' : item.Qta), /*#__PURE__*/React.createElement("button", {
+    onClick: () => setEditingQtaS(prev => ({
+      ...prev,
+      [item.id]: true
+    })),
+    className: "text-blue-500 hover:text-blue-700",
+    title: "Modifica la quantità"
+  }, /*#__PURE__*/React.createElement(Icons.Edit, null)))), /*#__PURE__*/React.createElement("td", {
     className: `px-3 py-2 font-mono text-xs font-bold ${!visibleColumns.serialeRiscontrato ? 'col-hidden' : ''}`
   }, item.Seriale_Riscontrato), /*#__PURE__*/React.createElement("td", {
     className: `px-3 py-2 text-center ${!visibleColumns.serSN ? 'col-hidden' : ''}`
