@@ -5885,6 +5885,13 @@ function ModeLista(_ref0) {
   const _qm = useState({}),
     qtaMod = _qm[0],
     setQtaMod = _qm[1]; // quantità riscontrate diverse da quelle attese: {ID_Riga: valore}
+  const setQtaRiga = React.useCallback((id, v) => setQtaMod(prev => {
+    const n = {
+      ...prev
+    };
+    if (v === undefined) delete n[id];else n[id] = v;
+    return n;
+  }), []);
   const tblRef = useRef(null); // contenitore con scroll della tabella
   const _useState107 = useState(false),
     _useState108 = _slicedToArray(_useState107, 2),
@@ -6346,7 +6353,6 @@ function ModeLista(_ref0) {
   // Il pulsante apre l'anteprima; l'operazione parte solo da "Conferma"
   const verificaMassivo = () => {
     if (selected.length === 0) return alert('Seleziona almeno un articolo');
-    setQtaMod({});
     setPreviewAzione('verifica');
   };
   const eseguiVerifica = async () => {
@@ -6372,6 +6378,13 @@ function ModeLista(_ref0) {
     });
     const qById = {};
     selected.forEach((it, k) => { qById[it.ID_Riga] = qInfo[k]; });
+    setQtaMod(prev => {
+      const n = {
+        ...prev
+      };
+      selected.forEach(it => delete n[it.ID_Riga]);
+      return n;
+    });
     // ✅ FIX: Match per ID_Riga invece di RISCONTROSERIALEF (supporta lotti)
     const updatedGiacenza = giacenza.map(i => {
       if (!selectedIds.has(i.ID_Riga)) return i;
@@ -7071,10 +7084,11 @@ function ModeLista(_ref0) {
     className: "text-blue-500 hover:text-blue-700"
   }, /*#__PURE__*/React.createElement(Icons.Edit, null)))), /*#__PURE__*/React.createElement("td", {
     className: `px-3 py-2 ${!visibleColumns.qta ? 'col-hidden' : ''}`
-  }, item['Qtà'] === '' || item['Qtà'] == null ? '-' : item['Qtà'], item.parziale && /*#__PURE__*/React.createElement("span", {
-    className: "text-xs text-orange-600 block",
-    title: "Quantità ancora da trovare"
-  }, "su ", item.QtaOrig, " (trovate ", item.QtaTrovata, ")")), /*#__PURE__*/React.createElement("td", {
+  }, /*#__PURE__*/React.createElement(QtaCell, {
+    item: item,
+    mod: qtaMod[item.ID_Riga],
+    onCommit: setQtaRiga
+  })), /*#__PURE__*/React.createElement("td", {
     className: `px-3 py-2 font-mono text-xs ${!visibleColumns.seriale ? 'col-hidden' : ''}`
   }, editingSeriale[item.ID_Riga] ? /*#__PURE__*/React.createElement("div", {
     className: "flex gap-1"
@@ -8522,6 +8536,38 @@ function RigaModal() {
     onClick: () => { const f = req.azione.fn; setReq(null); f(); },
     className: 'rg-btn pri'
   }, req.azione.label))));
+}
+// Cella Qtà della Lista: quantità riscontrata modificabile direttamente (vale al momento della verifica)
+function QtaCell(p) {
+  const it = p.item,
+    base = qtaBase(it);
+  const [txt, setTxt] = useState(p.mod !== undefined ? p.mod : String(base));
+  useEffect(() => {
+    setTxt(p.mod !== undefined ? p.mod : String(base));
+  }, [p.mod, base]);
+  const commit = () => {
+    const v = String(txt).trim();
+    p.onCommit(it.ID_Riga, v === '' || qtaParse(v) === base ? undefined : v);
+    if (v === '') setTxt(String(base));
+  };
+  const valido = qtaValida(txt),
+    diversa = valido && qtaParse(txt) !== base;
+  const h = React.createElement;
+  return h(React.Fragment, null, h('input', {
+    type: 'text',
+    inputMode: 'decimal',
+    value: txt,
+    title: 'Quantità riscontrata (modificabile): se minore, la differenza resta in Lista',
+    onChange: e => setTxt(e.target.value),
+    onBlur: commit,
+    onKeyDown: e => {
+      if (e.key === 'Enter') e.target.blur();
+    },
+    className: 'w-16 px-1 py-0.5 border rounded text-right ' + (!valido ? 'border-red-500 bg-red-50' : diversa ? 'border-blue-500 bg-blue-50' : '')
+  }), it.parziale && h('span', {
+    className: 'text-xs text-orange-600 block',
+    title: 'Quantità ancora da trovare'
+  }, 'su ', it.QtaOrig, ' (trovate ', it.QtaTrovata, ')'));
 }
 function campiGiacenza(it) {
   const c = [['ID Riga', it.ID_Riga], ['Po Nr', it.PoNr], ['CDC', it.Cdc], ['Cod. SAP', it.CodSap], ['Descrizione', it.Descrizione], ['Serializzato', it['SerS/No']], ['Stato', it.Stato], ['Ubicazione', it.Ubicazioni], ['WMS Code', it.WMSCode], ['Seriale atteso', it.RISCONTROSERIALEF], ['Part Number', it.PartNumber], ['Qtà ' + (it.parziale ? 'ancora da trovare' : ''), it['Qtà']], ...(it.parziale ? [['Qtà originale', it.QtaOrig], ['Qtà già trovata', it.QtaTrovata]] : []), ['Match', it.Match], ['Inventariato', it.inventariato ? 'Sì' : 'No'], ['Note', it.Note], ['NrDdtForn', it.NrDdtForn], ['Mittente', it.Mittente], ['DataCarico', it.DataCarico], ['DataRicezione', it.DataRicezione]];
